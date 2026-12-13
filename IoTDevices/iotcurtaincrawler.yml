@@ -35,7 +35,7 @@ globals:
     initial_value: '1.0'  # in fractional duty-cycle (post-dead-zone) per second
   - id: kStuckTime
     type: float
-    initial_value: '1.0'  # if haven't moved for this long, set fault mode and stop the motors
+    initial_value: '10.0'  # if haven't moved for this long, set fault mode and stop the motors
   - id: kTimeoutTime
     type: float
     initial_value: '60.0'  # maximum time in motion, otherwise set fault mode
