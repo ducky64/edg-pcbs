@@ -1,0 +1,5 @@
+[workspace]
+# host-side workspace, excluding firmware, which should be built in its own directory
+resolver = "2"
+members = ["lepton"]
+exclude = ["firmware"]

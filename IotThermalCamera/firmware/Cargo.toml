@@ -1,0 +1,44 @@
+[package]
+name = "iot-thermal-camera"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+# the esp-* crates must be updated together, esp-radio pins the minor versions of the others
+esp-hal = { version = "1.3.0", features = ["esp32s3", "defmt", "unstable"] }
+esp-rtos = { version = "0.5.0", features = ["esp32s3", "defmt", "embassy", "esp-alloc", "esp-radio"] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["esp32s3", "defmt", "esp-alloc", "unstable", "wifi"] }
+esp-alloc = { version = "0.12.0", features = ["esp32s3", "defmt"] } # only used by esp-radio and jpeg-encoder
+esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32s3"] }
+defmt-rtt = { version = "1.3", features = ["disable-blocking-mode"] } # otherwise hangs when the debugger disconnects
+esp-backtrace = { version = "0.21.0", features = ["esp32s3", "defmt", "panic-handler"] }
+defmt = "1.1"
+
+embassy-executor = { version = "0.10.0", features = ["defmt"] }
+embassy-futures = "0.1.2"
+embassy-sync = "0.9.0"
+embassy-time = "0.5.2"
+static_cell = "2.1"
+
+embedded-hal = "1.0"
+embedded-hal-async = "1.0"
+embedded-hal-bus = { version = "0.3", features = ["async"] }
+
+embassy-net = { version = "0.9.1", features = ["defmt", "dhcpv4", "dhcpv4-hostname", "medium-ethernet", "tcp"] }
+embassy-net-wiznet = { version = "0.3.0", features = ["defmt"] }
+picoserve = { version = "0.21.0", features = ["defmt", "embassy"] }
+
+jpeg-encoder = { version = "0.7.1", default-features = false } # allocates scratch buffers for each frame
+lepton = { path = "../lepton", features = ["defmt"] }
+
+[profile.dev]
+# the radio and PSRAM do not work without optimizations
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+debug = 2
+lto = "fat"
+opt-level = 3
+overflow-checks = false

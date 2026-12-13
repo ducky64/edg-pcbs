@@ -1,0 +1,4 @@
+target
+
+# WiFi credentials, copy from wifi_config_sample.rs
+firmware/src/wifi_config.rs
