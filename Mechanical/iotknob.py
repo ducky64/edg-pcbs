@@ -13,6 +13,7 @@ from pathlib import Path
 
 from build123d import (
     Align,
+    BasePartObject,
     Box,
     BuildPart,
     CenterArc,
@@ -43,7 +44,7 @@ from build123d import (
 )
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut, PanHeadScrew
 
-from bd_util.connector import MolexKK254Hole, UsbCReceptacleHole, JstShSideEntryHole
+from bd_util.connector import MolexKK254Hole, Pj_036Ah, UsbCReceptacleHole, JstShSideEntryHole
 from bd_util.fab import CLEARANCE, EPSILON, FASTENER_FIT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE
 from bd_util.fastener import CaptiveNutHole, KeyholeHole, PrintabilityBridge
 from bd_util.light_pipe import (
@@ -66,7 +67,7 @@ MOUNT_HOLES = [
     (9.0, -32.0, -15.0),
     (9.0, 32.0, 15.0),
 ]
-USB_X = 0.0  # on -Y edge
+POWER_X = 0.0  # USB or barrel jack, on -Y edge
 FAN_HEADER_X = 0.0  # on +Y edge
 QWIIC_Y = -17  # on +/-X edge
 OPTICAL_SENSOR_HOLES = [(-8, -27), (8, -27)]
@@ -143,13 +144,13 @@ def make_light_pipe() -> LightPipe:
     )
 
 
-def cut_connectors() -> None:
+def cut_connectors(power_connector: type[BasePartObject] = UsbCReceptacleHole) -> None:
     """Cuts in the active BuildPart. Shared by both parts, since openings may span the split."""
     wall_x = PCB_WIDTH / 2  # approx inner wall surface
     wall_y = PCB_LENGTH / 2
     # -Y wall
-    with Locations(Plane((USB_X, -wall_y, BOARD_TOP_Z), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))):
-        UsbCReceptacleHole()
+    with Locations(Plane((POWER_X, -wall_y, BOARD_TOP_Z), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))):
+        power_connector()
     # +Y wall
     with Locations(Plane((FAN_HEADER_X, wall_y, BOARD_TOP_Z), x_dir=(1, 0, 0), z_dir=(0, -1, 0))):
         MolexKK254Hole(4)
@@ -193,7 +194,8 @@ def make_bottom() -> Part:
     return builder.part
 
 
-def make_top(light_pipe: LightPipe) -> Part:
+def make_top(light_pipe: LightPipe, power_connector: type[BasePartObject] = UsbCReceptacleHole) -> Part:
+    """With Pj_036Ah, the jack body is taller than the enclosure, so it opens a window in the top surface."""
     SCREW = CounterSunkScrew(size=FASTENER_SIZE, length=16, fastener_type="iso7046")  # length doesn't affect holes
     OPTICAL_HOLE_DIAMETER = 4.0
 
@@ -229,7 +231,7 @@ def make_top(light_pipe: LightPipe) -> Part:
         for x, y in OPTICAL_SENSOR_HOLES:
             with Locations(Pos(x, y, ENCLOSURE_TOP_Z + EPSILON.get())):
                 Hole(OPTICAL_HOLE_DIAMETER / 2)
-        cut_connectors()
+        cut_connectors(power_connector)
     return builder.part
 
 
@@ -316,6 +318,7 @@ if __name__ == "__main__":
         light_pipe = make_light_pipe()
         bottom = make_bottom()
         top = make_top(light_pipe)
+        top_barrel = make_top(light_pipe, power_connector=Pj_036Ah)
         light_pipes = make_light_pipe_tree(light_pipe)
         knob_cover = make_knob_cover()
 
@@ -323,6 +326,7 @@ if __name__ == "__main__":
     parts = [
         ("iotknob_bottom", bottom, Rot(0, 0, 0), Color(0.3, 0.3, 0.3)),
         ("iotknob_top", top, Rot(180, 0, 0), Color(0.7, 0.7, 0.7)),
+        ("iotknob_top_barrel", top_barrel, Rot(180, 0, 0), Color(0.7, 0.7, 0.7)),
         ("iotknob_lightpipes", light_pipes, Rot(180, 0, 0), Color(0.1, 0.4, 1.0, 0.5)),
         ("iotknob_knob_cover", knob_cover, Rot(180, 0, 0), Color(0.9, 0.5, 0.1)),  # cap on the bed
     ]
@@ -335,15 +339,21 @@ if __name__ == "__main__":
         bbox = printable.bounding_box()
         print(f"{path}: {bbox.size.X:.2f} x {bbox.size.Y:.2f} x {bbox.size.Z:.2f} mm, volume {part.volume:.1f} mm^3")
 
-    # assembly in global coordinates
-    assembly_children = []
-    for name, part, _, color in parts:
-        for i, solid in enumerate(part.solids()):
-            child = Compound([solid])
-            child.label = name if len(part.solids()) == 1 else f"{name}_{i}"
-            child.color = color
-            assembly_children.append(child)
-    assembly = Compound(label="iotknob_assembly", children=assembly_children)
-    path = OUTPUT_DIR / "iotknob_assembly.step"
-    export_step(assembly, path)
-    print(f"{path}: {len(assembly_children)} parts")
+    # assemblies in global coordinates, each with one of the top variations
+    for assembly_name, excluded in [
+        ("iotknob_assembly", "iotknob_top_barrel"),
+        ("iotknob_barrel_assembly", "iotknob_top"),
+    ]:
+        assembly_children = []
+        for name, part, _, color in parts:
+            if name == excluded:
+                continue
+            for i, solid in enumerate(part.solids()):
+                child = Compound([solid])
+                child.label = name if len(part.solids()) == 1 else f"{name}_{i}"
+                child.color = color
+                assembly_children.append(child)
+        assembly = Compound(label=assembly_name, children=assembly_children)
+        path = OUTPUT_DIR / f"{assembly_name}.step"
+        export_step(assembly, path)
+        print(f"{path}: {len(assembly_children)} parts")
