@@ -30,6 +30,7 @@ from build123d import (
     Rectangle,
     RectangleRounded,
     Rot,
+    Sketch,
     SlotArc,
     SlotCenterPoint,
     SlotOverall,
@@ -38,6 +39,7 @@ from build123d import (
     extrude,
     insert,
     loft,
+    offset,
 )
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut, PanHeadScrew
 
@@ -89,19 +91,16 @@ ENCLOSURE_TOP_Z = TOP_BOARD_TOP_Z + 3.0 + WALL_THICKNESS  # outer surface
 FASTENER_SIZE = "M2.5-0.45"
 
 
-def inner_offset() -> float:
-    """Enclosure inner surface, from the PCB outline."""
-    return CLEARANCE.get()
+def board_outline() -> Sketch:
+    """Exact PCB outline."""
+    return RectangleRounded(PCB_WIDTH, PCB_LENGTH, PCB_RADIUS)
 
 
-def outer_offset() -> float:
-    """Enclosure outer surface, from the PCB outline."""
-    return inner_offset() + WALL_THICKNESS
-
-
-def outline(offset: float) -> RectangleRounded:
-    """PCB outline grown outward by offset."""
-    return RectangleRounded(PCB_WIDTH + 2 * offset, PCB_LENGTH + 2 * offset, PCB_RADIUS + offset)
+def wall_profile() -> tuple[Sketch, Sketch]:
+    """Enclosure wall (inner, outer) surface outlines."""
+    inner = offset(board_outline(), CLEARANCE.get())
+    outer = offset(inner, WALL_THICKNESS)
+    return inner, outer
 
 
 LED_CIRCLE = CenterArc((-LED_RADIUS, 0), LED_RADIUS, 0, 360)  # in the LED-local frame
@@ -170,8 +169,9 @@ def make_bottom() -> Part:
     KEYHOLE_ANGLES = [-90, 90]  # as seen from below
     KEYHOLE_SCREW = PanHeadScrew(size="M3-0.5", length=10, fastener_type="iso1580")  # length doesn't affect holes
 
-    footprint = extrude(outline(outer_offset()), amount=ENCLOSURE_SPLIT_Z)
-    tray = footprint - Pos(0, 0, WALL_THICKNESS) * extrude(outline(inner_offset()), amount=ENCLOSURE_SPLIT_Z)
+    inner, outer = wall_profile()
+    footprint = extrude(outer, amount=ENCLOSURE_SPLIT_Z)
+    tray = footprint - Pos(0, 0, WALL_THICKNESS) * extrude(inner, amount=ENCLOSURE_SPLIT_Z)
 
     boss = Cylinder(BOSS_DIAMETER / 2, BOTTOM_BOSS_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for x, y, _ in MOUNT_HOLES + [(0.0, 0.0, 0.0)]:
@@ -200,17 +200,17 @@ def make_top(light_pipe: LightPipe) -> Part:
     interior_top = ENCLOSURE_TOP_Z - WALL_THICKNESS
 
     cover_height = ENCLOSURE_TOP_Z - ENCLOSURE_SPLIT_Z
-    footprint = Pos(0, 0, ENCLOSURE_SPLIT_Z) * extrude(outline(outer_offset()), amount=cover_height)
+    inner, outer = wall_profile()
+    footprint = Pos(0, 0, ENCLOSURE_SPLIT_Z) * extrude(outer, amount=cover_height)
     cover = footprint - Pos(0, 0, ENCLOSURE_SPLIT_Z - EPSILON.get()) * extrude(
-        outline(inner_offset()), amount=interior_top - ENCLOSURE_SPLIT_Z + EPSILON.get()
+        inner, amount=interior_top - ENCLOSURE_SPLIT_Z + EPSILON.get()
     )
 
     # shelf only spans the outer section, to avoid colliding with internal components
-    corner_x = PCB_WIDTH / 2 + outer_offset()
-    corner_y = PCB_LENGTH / 2 + outer_offset()
+    corner = outer.bounding_box().max
     shelf_height = interior_top - TOP_BOARD_TOP_Z + EPSILON.get()
     for x, y, _ in MOUNT_HOLES:
-        cx, cy = (corner_x if x > 0 else -corner_x), (corner_y if y > 0 else -corner_y)
+        cx, cy = (corner.X if x > 0 else -corner.X), (corner.Y if y > 0 else -corner.Y)
         shelf = Pos(min(x, cx), min(y, cy), TOP_BOARD_TOP_Z) * Box(
             abs(cx - x), abs(cy - y), shelf_height, align=Align.MIN
         )
