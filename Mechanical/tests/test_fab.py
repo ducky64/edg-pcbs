@@ -1,12 +1,6 @@
 import unittest
 
-from bd_warehouse.fastener import HexNut, PanHeadScrew
-from build123d import Rectangle
-
-from bd_util.connector import JstShSideEntryHole, MolexKK254Hole, UsbCReceptacleHole
-from bd_util.fab import CLEARANCE, EPSILON, FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, FabVar
-from bd_util.fastener import CaptiveNutHole, KeyholeHole, PrintabilityBridge
-from bd_util.light_pipe import LightPipe, LightPipeHole
+from bd_util.fab import CLEARANCE, OVERHANG_ANGLE, FabVar
 from fab import fab_config
 
 
