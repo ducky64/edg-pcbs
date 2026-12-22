@@ -2,7 +2,9 @@
 Enclosure for the IoT knob PCB.
 
 Origin at the PCB center, X across the width, Y along the length (+Y is "top"), Z up from the enclosure bottom.
-Dimensions in mm, angles in degrees. Tolerance enlarges receiving features (holes, cavities); parts are nominal.
+Dimensions in mm, angles in degrees. Clearance enlarges receiving features (holes, cavities); parts are nominal.
+
+Geometry depends on the fabrication variables, so generate parts within fab.fab_config().
 """
 
 import warnings
@@ -19,6 +21,7 @@ from build123d import (
     Compound,
     Cylinder,
     Hole,
+    Location,
     Locations,
     Part,
     Plane,
@@ -39,6 +42,7 @@ from build123d import (
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut, PanHeadScrew
 
 from bd_util.connector import MolexKK254Hole, UsbCReceptacleHole, JstShSideEntryHole
+from bd_util.fab import CLEARANCE, EPSILON, FASTENER_FIT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE
 from bd_util.fastener import CaptiveNutHole, KeyholeHole, PrintabilityBridge
 from bd_util.light_pipe import (
     CrushRibs,
@@ -47,6 +51,7 @@ from bd_util.light_pipe import (
     LightPipe,
     LightPipeHole,
 )
+from fab import fab_config
 
 # PCB definition
 PCB_WIDTH = 24.0  # X
@@ -82,18 +87,16 @@ ENCLOSURE_TOP_Z = TOP_BOARD_TOP_Z + 3.0 + WALL_THICKNESS  # outer surface
 
 # top cover screws into captive nuts in the bottom
 FASTENER_SIZE = "M2.5-0.45"
-FASTENER_FIT = "Normal"
-
-# Manufacturability constants
-TOLERANCE = 0.2  # per side, between mating surfaces
-NUT_HOLDER_INTERFERENCE = 0
-OVERHANG_ANGLE = 60.0
-LAYER_HEIGHT = 0.2
-_EPS = 0.01  # avoids coplanar boolean faces
 
 
-OUTER_OFFSET = TOLERANCE + WALL_THICKNESS
-INNER_OFFSET = TOLERANCE
+def inner_offset() -> float:
+    """Enclosure inner surface, from the PCB outline."""
+    return CLEARANCE.get()
+
+
+def outer_offset() -> float:
+    """Enclosure outer surface, from the PCB outline."""
+    return inner_offset() + WALL_THICKNESS
 
 
 def outline(offset: float) -> RectangleRounded:
@@ -101,12 +104,15 @@ def outline(offset: float) -> RectangleRounded:
     return RectangleRounded(PCB_WIDTH + 2 * offset, PCB_LENGTH + 2 * offset, PCB_RADIUS + offset)
 
 
-# at each LED on the top board, local +X radially outward from the knob
-LED_LOCATIONS = [
-    Pos(0, KNOB_Y, TOP_BOARD_TOP_Z + TOLERANCE) * location
-    for location in PolarLocations(LED_RADIUS, LED_COUNT, start_angle=LED_START_ANGLE, rotate=True)
-]
 LED_CIRCLE = CenterArc((-LED_RADIUS, 0), LED_RADIUS, 0, 360)  # in the LED-local frame
+
+
+def led_locations() -> list[Location]:
+    """At each LED on the top board, local +X radially outward from the knob."""
+    return [
+        Pos(0, KNOB_Y, TOP_BOARD_TOP_Z + CLEARANCE.get()) * location
+        for location in PolarLocations(LED_RADIUS, LED_COUNT, start_angle=LED_START_ANGLE, rotate=True)
+    ]
 
 
 def make_light_pipe() -> LightPipe:
@@ -127,18 +133,15 @@ def make_light_pipe() -> LightPipe:
     return LightPipe(
         top_profile=SlotArc(slot_arc, LED_SLOT_WIDTH),
         board_profile=Rot(0, 0, 90) * SlotOverall(LIGHT_PIPE_BOARD_LENGTH, LIGHT_PIPE_BOARD_WIDTH),
-        height=ENCLOSURE_TOP_Z - TOP_BOARD_TOP_Z + LIGHT_PIPE_NUB_LENGTH - TOLERANCE,
+        height=ENCLOSURE_TOP_Z - TOP_BOARD_TOP_Z + LIGHT_PIPE_NUB_LENGTH - CLEARANCE.get(),
         wall_thickness=WALL_THICKNESS + LIGHT_PIPE_NUB_LENGTH,
         led_profile=Rectangle(LED_CAVITY, LED_CAVITY),
-        led_height=LED_CAVITY_HEIGHT - TOLERANCE,
-        flange=Flange(FLANGE_EXTENSION, draft_angle=OVERHANG_ANGLE),
+        led_height=LED_CAVITY_HEIGHT - CLEARANCE.get(),
+        flange=Flange(FLANGE_EXTENSION, draft_angle=OVERHANG_ANGLE.get()),
         crush_ribs=CrushRibs(protrusion=0.20, along=[LED_CIRCLE]),  # at the slot ends
         diffusion_cone=DiffusionCone(DIFFUSION_CONE_DIAMETER),
         chamfer_length=LIGHT_PIPE_NUB_LENGTH,
     )
-
-
-LIGHT_PIPE = make_light_pipe()
 
 
 def cut_connectors() -> None:
@@ -147,17 +150,17 @@ def cut_connectors() -> None:
     wall_y = PCB_LENGTH / 2
     # -Y wall
     with Locations(Plane((USB_X, -wall_y, BOARD_TOP_Z), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))):
-        UsbCReceptacleHole(clearance=TOLERANCE)
+        UsbCReceptacleHole()
     # +Y wall
     with Locations(Plane((FAN_HEADER_X, wall_y, BOARD_TOP_Z), x_dir=(1, 0, 0), z_dir=(0, -1, 0))):
-        MolexKK254Hole(4, clearance=TOLERANCE)
+        MolexKK254Hole(4)
     # +/-X walls
     for x, x_dir, z_dir in [
         (wall_x, (0, -1, 0), (-1, 0, 0)),
         (-wall_x, (0, 1, 0), (1, 0, 0)),
     ]:
         with Locations(Plane((x, QWIIC_Y, TOP_BOARD_TOP_Z), x_dir=x_dir, z_dir=z_dir)):
-            JstShSideEntryHole(4, clearance=TOLERANCE)
+            JstShSideEntryHole(4)
 
 
 def make_bottom() -> Part:
@@ -167,8 +170,8 @@ def make_bottom() -> Part:
     KEYHOLE_ANGLES = [-90, 90]  # as seen from below
     KEYHOLE_SCREW = PanHeadScrew(size="M3-0.5", length=10, fastener_type="iso1580")  # length doesn't affect holes
 
-    footprint = extrude(outline(OUTER_OFFSET), amount=ENCLOSURE_SPLIT_Z)
-    tray = footprint - Pos(0, 0, WALL_THICKNESS) * extrude(outline(INNER_OFFSET), amount=ENCLOSURE_SPLIT_Z)
+    footprint = extrude(outline(outer_offset()), amount=ENCLOSURE_SPLIT_Z)
+    tray = footprint - Pos(0, 0, WALL_THICKNESS) * extrude(outline(inner_offset()), amount=ENCLOSURE_SPLIT_Z)
 
     boss = Cylinder(BOSS_DIAMETER / 2, BOTTOM_BOSS_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for x, y, _ in MOUNT_HOLES + [(0.0, 0.0, 0.0)]:
@@ -181,33 +184,31 @@ def make_bottom() -> Part:
             with Locations(Plane((x, y, 0), x_dir=(1, 0, 0), z_dir=(0, 0, -1))):
                 CaptiveNutHole(
                     NUT,
-                    fit=FASTENER_FIT,
-                    nut_clearance=NUT_HOLDER_INTERFERENCE,
-                    bridge=PrintabilityBridge(LAYER_HEIGHT, overhang_angle=OVERHANG_ANGLE),
+                    bridge=PrintabilityBridge(),
                     rotation=(0, 0, -angle),
                 )
         with Locations(*[Plane((x, y, 0), x_dir=(1, 0, 0), z_dir=(0, 0, -1)) for x, y in KEYHOLES]):
-            KeyholeHole(KEYHOLE_SCREW, fit=FASTENER_FIT, angles=KEYHOLE_ANGLES)
+            KeyholeHole(KEYHOLE_SCREW, angles=KEYHOLE_ANGLES)
         cut_connectors()
     return builder.part
 
 
-def make_top() -> Part:
+def make_top(light_pipe: LightPipe) -> Part:
     SCREW = CounterSunkScrew(size=FASTENER_SIZE, length=16, fastener_type="iso7046")  # length doesn't affect holes
     OPTICAL_HOLE_DIAMETER = 4.0
 
     interior_top = ENCLOSURE_TOP_Z - WALL_THICKNESS
 
     cover_height = ENCLOSURE_TOP_Z - ENCLOSURE_SPLIT_Z
-    footprint = Pos(0, 0, ENCLOSURE_SPLIT_Z) * extrude(outline(OUTER_OFFSET), amount=cover_height)
-    cover = footprint - Pos(0, 0, ENCLOSURE_SPLIT_Z - _EPS) * extrude(
-        outline(INNER_OFFSET), amount=interior_top - ENCLOSURE_SPLIT_Z + _EPS
+    footprint = Pos(0, 0, ENCLOSURE_SPLIT_Z) * extrude(outline(outer_offset()), amount=cover_height)
+    cover = footprint - Pos(0, 0, ENCLOSURE_SPLIT_Z - EPSILON.get()) * extrude(
+        outline(inner_offset()), amount=interior_top - ENCLOSURE_SPLIT_Z + EPSILON.get()
     )
 
     # shelf only spans the outer section, to avoid colliding with internal components
-    corner_x = PCB_WIDTH / 2 + OUTER_OFFSET
-    corner_y = PCB_LENGTH / 2 + OUTER_OFFSET
-    shelf_height = interior_top - TOP_BOARD_TOP_Z + _EPS
+    corner_x = PCB_WIDTH / 2 + outer_offset()
+    corner_y = PCB_LENGTH / 2 + outer_offset()
+    shelf_height = interior_top - TOP_BOARD_TOP_Z + EPSILON.get()
     for x, y, _ in MOUNT_HOLES:
         cx, cy = (corner_x if x > 0 else -corner_x), (corner_y if y > 0 else -corner_y)
         shelf = Pos(min(x, cx), min(y, cy), TOP_BOARD_TOP_Z) * Box(
@@ -218,38 +219,39 @@ def make_top() -> Part:
     with BuildPart() as builder:
         insert(cover)
 
-        with Locations(Pos(0, KNOB_Y, ENCLOSURE_TOP_Z + _EPS)):
-            Hole(KNOB_HOLE_DIAMETER / 2 + TOLERANCE)
+        with Locations(Pos(0, KNOB_Y, ENCLOSURE_TOP_Z + EPSILON.get())):
+            Hole(KNOB_HOLE_DIAMETER / 2 + CLEARANCE.get())
 
         with Locations(*[Pos(x, y, ENCLOSURE_TOP_Z) for x, y, _ in MOUNT_HOLES]):
-            ClearanceHole(SCREW, fit=FASTENER_FIT, counter_sunk=True)
-        with Locations(*LED_LOCATIONS):
-            LightPipeHole(LIGHT_PIPE, clearance=TOLERANCE)
+            ClearanceHole(SCREW, fit=FASTENER_FIT.get(), counter_sunk=True)
+        with Locations(*led_locations()):
+            LightPipeHole(light_pipe)
         for x, y in OPTICAL_SENSOR_HOLES:
-            with Locations(Pos(x, y, ENCLOSURE_TOP_Z + _EPS)):
+            with Locations(Pos(x, y, ENCLOSURE_TOP_Z + EPSILON.get())):
                 Hole(OPTICAL_HOLE_DIAMETER / 2)
         cut_connectors()
     return builder.part
 
 
-def make_light_pipe_tree() -> Part:
+def make_light_pipe_tree(light_pipe: LightPipe) -> Part:
     """Light pipes joined into one piece by bridging bars."""
     BRIDGE_WIDTH = 0.8  # narrow, limiting crosstalk
     BRIDGE_THICKNESS = 1.0
 
+    locations = led_locations()
     # local +Y is counterclockwise around the knob
     cw_tip, ccw_tip = sorted(
-        LIGHT_PIPE.top_profile.outer_wire().intersect(LED_CIRCLE).vertices(),
+        light_pipe.top_profile.outer_wire().intersect(LED_CIRCLE).vertices(),
         key=lambda v: v.Y,
     )
     bars = []
-    for start, end in zip(LED_LOCATIONS, LED_LOCATIONS[1:] + LED_LOCATIONS[:1]):
+    for start, end in zip(locations, locations[1:] + locations[:1]):
         a = (start * Pos(ccw_tip.center())).position
         b = (end * Pos(cw_tip.center())).position
-        z = start.position.Z + LIGHT_PIPE.loft_height  # bar top, at the wall inner surface
+        z = start.position.Z + light_pipe.loft_height  # bar top, at the wall inner surface
         bar_plan = SlotCenterPoint(((a.X + b.X) / 2, (a.Y + b.Y) / 2), (b.X, b.Y), BRIDGE_WIDTH)
         bars.append(extrude(Pos(0, 0, z) * bar_plan, BRIDGE_THICKNESS, dir=(0, 0, -1)))
-    return LIGHT_PIPE.array(LED_LOCATIONS, *bars)
+    return light_pipe.array(locations, *bars)
 
 
 def make_knob_cover() -> Part:
@@ -258,12 +260,12 @@ def make_knob_cover() -> Part:
     ENCODER_GRIP_DIAMETER = 6.0
     ENCODER_SWITCH_TRAVEL = 1.5
 
-    KNOB_PRESSFIT_CLEARANCE = 0.0  # per side, grip section
     KNOB_OFFSET = 4.0  # top PCB top to the knob cover bottom
     KNOB_HEIGHT = 8.0  # cover top, past the enclosure top
     KNOB_DIAMETER = 12.0  # cone base
     KNOB_DRAFT = 10.0  # degrees, cone taper, from the Z axis
-    KNOB_GAP = ENCODER_SWITCH_TRAVEL + TOLERANCE * 2  # enclosure top to the cone base, so pushing doesn't bottom out
+    # enclosure top to the cone base, so pushing doesn't bottom out
+    KNOB_GAP = ENCODER_SWITCH_TRAVEL + CLEARANCE.get() * 2
     KNOB_BORE_HEIGHT = 4.0  # depth of the bore, past the enclosure top
     KNOB_GRIP_LENGTH = 3.0  # top part of the inner bore that grips the encoder shaft
     # circular-arc flutes along the cone, scaled with the local diameter (constant angular pitch); 0 count disables
@@ -295,13 +297,13 @@ def make_knob_cover() -> Part:
             profile -= PolarLocations(center_radius, KNOB_FLUTE_COUNT) * Circle(flute_radius)
         return profile
 
-    cover = Pos(0, 0, bottom_z) * extrude(Circle(KNOB_HOLE_DIAMETER / 2), cone_z - bottom_z + _EPS)
+    cover = Pos(0, 0, bottom_z) * extrude(Circle(KNOB_HOLE_DIAMETER / 2), cone_z - bottom_z + EPSILON.get())
     cover += loft([Pos(0, 0, cone_z) * cone_profile(KNOB_DIAMETER), Pos(0, 0, top_z) * cone_profile(top_diameter)])
 
     # bore from the bottom
-    round_profile = Circle(ENCODER_GRIP_DIAMETER / 2 + TOLERANCE)
-    cover -= Pos(0, 0, bottom_z - _EPS) * extrude(round_profile, grip_z - bottom_z + _EPS)
-    grip_profile = Circle(ENCODER_GRIP_DIAMETER / 2 + KNOB_PRESSFIT_CLEARANCE)
+    round_profile = Circle(ENCODER_GRIP_DIAMETER / 2 + CLEARANCE.get())
+    cover -= Pos(0, 0, bottom_z - EPSILON.get()) * extrude(round_profile, grip_z - bottom_z + EPSILON.get())
+    grip_profile = Circle(ENCODER_GRIP_DIAMETER / 2 + PRESS_FIT_CLEARANCE.get())
     cover -= Pos(0, 0, bottom_z) * extrude(grip_profile, bore_z - bottom_z)
 
     return Pos(0, KNOB_Y, 0) * cover
@@ -310,10 +312,12 @@ def make_knob_cover() -> Part:
 if __name__ == "__main__":
     OUTPUT_DIR = Path(__file__).parent / "generated"
     OUTPUT_DIR.mkdir(exist_ok=True)
-    bottom = make_bottom()
-    top = make_top()
-    light_pipes = make_light_pipe_tree()
-    knob_cover = make_knob_cover()
+    with fab_config():
+        light_pipe = make_light_pipe()
+        bottom = make_bottom()
+        top = make_top(light_pipe)
+        light_pipes = make_light_pipe_tree(light_pipe)
+        knob_cover = make_knob_cover()
 
     # (name, part in global coordinates, print rotation, assembly color)
     parts = [
