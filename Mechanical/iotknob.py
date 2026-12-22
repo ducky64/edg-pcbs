@@ -8,6 +8,7 @@ Geometry depends on the fabrication variables, so generate parts within fab.fab_
 """
 
 import warnings
+from dataclasses import replace
 from math import cos, degrees, radians, sin, sqrt, tan
 from pathlib import Path
 
@@ -19,7 +20,6 @@ from build123d import (
     CenterArc,
     Circle,
     Color,
-    Compound,
     Cylinder,
     Hole,
     Location,
@@ -35,8 +35,6 @@ from build123d import (
     SlotArc,
     SlotCenterPoint,
     SlotOverall,
-    export_step,
-    export_stl,
     extrude,
     insert,
     loft,
@@ -45,6 +43,7 @@ from build123d import (
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut, PanHeadScrew
 
 from bd_util.connector import MolexKK254Hole, Pj_036Ah, UsbCReceptacleHole, JstShSideEntryHole
+from bd_util.export import ExportPart, export_parts
 from bd_util.fab import CLEARANCE, EPSILON, FASTENER_FIT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE
 from bd_util.fastener import CaptiveNutHole, KeyholeHole, PrintabilityBridge
 from bd_util.light_pipe import (
@@ -313,7 +312,7 @@ def make_knob_cover() -> Part:
 
 if __name__ == "__main__":
     OUTPUT_DIR = Path(__file__).parent / "generated"
-    OUTPUT_DIR.mkdir(exist_ok=True)
+
     with fab_config():
         light_pipe = make_light_pipe()
         bottom = make_bottom()
@@ -322,38 +321,19 @@ if __name__ == "__main__":
         light_pipes = make_light_pipe_tree(light_pipe)
         knob_cover = make_knob_cover()
 
-    # (name, part in global coordinates, print rotation, assembly color)
-    parts = [
-        ("iotknob_bottom", bottom, Rot(0, 0, 0), Color(0.3, 0.3, 0.3)),
-        ("iotknob_top", top, Rot(180, 0, 0), Color(0.7, 0.7, 0.7)),
-        ("iotknob_top_barrel", top_barrel, Rot(180, 0, 0), Color(0.7, 0.7, 0.7)),
-        ("iotknob_lightpipes", light_pipes, Rot(180, 0, 0), Color(0.1, 0.4, 1.0, 0.5)),
-        ("iotknob_knob_cover", knob_cover, Rot(180, 0, 0), Color(0.9, 0.5, 0.1)),  # cap on the bed
+    common = [
+        ExportPart("iotknob_bottom", bottom, Color(0.3, 0.3, 0.3), Rot(0, 0, 0)),
+        ExportPart("iotknob_lightpipes", light_pipes, Color(0.1, 0.4, 1.0, 0.5), Rot(180, 0, 0)),
+        ExportPart("iotknob_knob_cover", knob_cover, Color(0.9, 0.5, 0.1), Rot(180, 0, 0)),  # cap on the bed
     ]
-
-    # STLs in printing orientation
-    for name, part, rotation, _ in parts:
-        path = OUTPUT_DIR / f"{name}.stl"
-        printable = rotation * part
-        export_stl(printable, path)
-        bbox = printable.bounding_box()
-        print(f"{path}: {bbox.size.X:.2f} x {bbox.size.Y:.2f} x {bbox.size.Z:.2f} mm, volume {part.volume:.1f} mm^3")
-
-    # assemblies in global coordinates, each with one of the top variations
-    for assembly_name, excluded in [
-        ("iotknob_assembly", "iotknob_top_barrel"),
-        ("iotknob_barrel_assembly", "iotknob_top"),
-    ]:
-        assembly_children = []
-        for name, part, _, color in parts:
-            if name == excluded:
-                continue
-            for i, solid in enumerate(part.solids()):
-                child = Compound([solid])
-                child.label = name if len(part.solids()) == 1 else f"{name}_{i}"
-                child.color = color
-                assembly_children.append(child)
-        assembly = Compound(label=assembly_name, children=assembly_children)
-        path = OUTPUT_DIR / f"{assembly_name}.step"
-        export_step(assembly, path)
-        print(f"{path}: {len(assembly_children)} parts")
+    export_parts(
+        "iotknob_assembly",
+        [*common, ExportPart("iotknob_top", top, Color(0.7, 0.7, 0.7), Rot(180, 0, 0))],
+        OUTPUT_DIR,
+    )
+    export_parts(
+        "iotknob_barrel_assembly",
+        [*[replace(entry, print_rotation=None) for entry in common],  # STLs generated above,
+          ExportPart("iotknob_top_barrel", top_barrel, Color(0.7, 0.7, 0.7), Rot(180, 0, 0))],
+        OUTPUT_DIR,
+    )
