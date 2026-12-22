@@ -4,13 +4,14 @@ Fastener holes for 3D printed parts, complementing bd_warehouse.fastener and fol
   - the hole surface is at the local origin, extending into the material toward local -Z
   - depth=None is through the part, in BuildPart only
   - clearance is added to the fastener dimension, so negative is an interference fit
+  - fit=None uses fab.FASTENER_FIT
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from math import radians, sqrt, tan
-from typing import Iterable, Literal
+from typing import Iterable
 
 from build123d import (
     Align,
@@ -33,6 +34,7 @@ from build123d import (
 from bd_warehouse.fastener import ClearanceHole, Nut, Screw
 
 from bd_util._common import hole_depth
+from bd_util.fab import FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, Fit
 
 
 @dataclass(frozen=True)
@@ -45,21 +47,19 @@ class PrintabilityBridge:
       3. a ruled loft from the square to the clearance hole: the corners overhang at overhang_angle, without bridging
 
     Args:
-        layer_height: of steps 1 and 2, which should match the print layers
+        layer_height: of steps 1 and 2, which should match the print layers. None uses fab.LAYER_HEIGHT.
         angle: strip direction from local +X, counterclockwise. The default runs flat-to-flat on bd_warehouse hex nuts,
             which have corners on +X.
-        overhang_angle: of the loft corners, from the hole axis
+        overhang_angle: of the loft corners, from the hole axis. None uses fab.OVERHANG_ANGLE.
     """
 
-    layer_height: float = 0.2
+    layer_height: float | None = None
     angle: float = 90.0
-    overhang_angle: float = 45.0
+    overhang_angle: float | None = None
 
     def __post_init__(self):
-        if self.layer_height <= 0:
-            raise ValueError(f"bridge layer_height {self.layer_height} must be positive")
-        if not 0 < self.overhang_angle < 90:
-            raise ValueError(f"bridge overhang_angle {self.overhang_angle} must be within (0, 90)")
+        object.__setattr__(self, "layer_height", LAYER_HEIGHT.get(self.layer_height))
+        object.__setattr__(self, "overhang_angle", OVERHANG_ANGLE.get(self.overhang_angle))
 
     def taper_height(self, width: float) -> float:
         """Of the loft, from the square corners in to the clearance hole of diameter width."""
@@ -96,29 +96,26 @@ class CaptiveNutHole(BasePartObject):
     Args:
         fit: of the shank clearance hole and any sacrificial bridge strip
         depth: of the whole hole including the pocket, None is through the part
-        nut_clearance: per side, added to the nut plan. None follows bd_warehouse captive_nut, half the difference
-            between the clearance hole and thread diameters.
+        nut_clearance: per side, added to the nut plan. None uses fab.PRESS_FIT_CLEARANCE.
         bridge: for printing with the pocket opening downward
     """
 
     def __init__(
         self,
         fastener: Nut,
-        fit: Literal["Close", "Normal", "Loose"] = "Normal",
+        fit: Fit | None = None,
         depth: float | None = None,
         nut_clearance: float | None = None,
         bridge: PrintabilityBridge | None = None,
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
-        self.fit = fit
+        self.fit = fit = FASTENER_FIT.get(fit)
         self.bridge = bridge
         self.hole_depth = hole_depth(depth)
         self.pocket_depth = fastener.nut_thickness
         clearance_diameter = fastener.clearance_hole_diameters[fit]
-        if nut_clearance is None:
-            nut_clearance = (clearance_diameter - fastener.thread_diameter) / 2
-        self.nut_clearance = nut_clearance
+        self.nut_clearance = nut_clearance = PRESS_FIT_CLEARANCE.get(nut_clearance)
         roof_depth = self.pocket_depth + (0.0 if bridge is None else bridge.depth(clearance_diameter))
         if not self.hole_depth > roof_depth:
             raise ValueError(f"depth {self.hole_depth:.3f} must exceed the pocket and bridge depth {roof_depth:.3f}")
@@ -155,7 +152,7 @@ class KeyholeHole(BasePartObject):
     def __init__(
         self,
         fastener: Screw,
-        fit: Literal["Close", "Normal", "Loose"] = "Normal",
+        fit: Fit | None = None,
         depth: float | None = None,
         angles: Iterable[float] = (0,),
         rotation: RotationLike = (0, 0, 0),
@@ -164,7 +161,7 @@ class KeyholeHole(BasePartObject):
         cut_depth = hole_depth(depth)
         # nominal, since Screw.head_diameter is measured from the model and can be smaller (e.g. countersunk)
         head_diameter = fastener.screw_data.get("dk", fastener.head_diameter)
-        slot_width = fastener.clearance_hole_diameters[fit]
+        slot_width = fastener.clearance_hole_diameters[FASTENER_FIT.get(fit)]
         slot_length = head_diameter / 2 + slot_width / 2  # origin to slot end center
 
         head_clearance = (slot_width - fastener.thread_diameter) / 2

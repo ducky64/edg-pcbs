@@ -26,10 +26,7 @@ from build123d import (
     offset,
 )
 
-# overshoot past the wall surfaces and tangencies avoiding coplanar or tangent boolean faces, and cone apex radius,
-# since point apexes make OCC booleans and solid classification unreliable
-_EPS = 0.01
-
+from bd_util.fab import CLEARANCE, EPSILON
 
 _BASE_ALIGN = (Align.CENTER, Align.CENTER, Align.MIN)
 
@@ -128,8 +125,9 @@ class CrushRibs:
         if not points:
             raise ValueError("crush rib along curves don't cross the top profile outline")
 
+        epsilon = EPSILON.get()
         # if there is a flange draft, extend the ribs into it
-        buried = (0.0 if flange is None else flange.draft_height) + _EPS
+        buried = (0.0 if flange is None else flange.draft_height) + epsilon
         straight = buried + engagement - self.lead_in_height
         if not straight > 0:
             raise ValueError(f"crush rib straight length {straight:.3f} must be positive")
@@ -139,7 +137,7 @@ class CrushRibs:
             ribs.append(base * Cylinder(self.protrusion, straight, align=_BASE_ALIGN))
             if self.lead_in_height > 0:  # truncated at the same slope, rather than an apex on the top profile outline
                 ribs.append(
-                    base * Pos(0, 0, straight) * Cone(self.protrusion, _EPS, self.lead_in_height, align=_BASE_ALIGN)
+                    base * Pos(0, 0, straight) * Cone(self.protrusion, epsilon, self.lead_in_height, align=_BASE_ALIGN)
                 )
         return ribs
 
@@ -171,7 +169,7 @@ class DiffusionCone:
 
     def _make(self, led_height: float) -> Part:
         """In the light pipe frame, above the LED cavity ceiling at led_height."""
-        return Pos(0, 0, led_height + self.gap) * Cone(_EPS, self.diameter / 2, self.depth, align=_BASE_ALIGN)
+        return Pos(0, 0, led_height + self.gap) * Cone(EPSILON.get(), self.diameter / 2, self.depth, align=_BASE_ALIGN)
 
 
 def _single_face(profile: Face | Sketch, name: str) -> Face:
@@ -311,18 +309,22 @@ class LightPipe(BasePartObject):
 class LightPipeHole(BasePartObject):
     """Enclosure wall pocket for a LightPipe, sharing its board origin, from the wall inner surface to the pipe top.
 
-    This adds a _EPS to the cut height on both sides to allow a cut even when coplanar with the wall faces.
+    This adds fab.EPSILON to the cut height on both sides to allow a cut even when coplanar with the wall faces.
+
+    Args:
+        clearance: per side, None uses fab.CLEARANCE
     """
 
     def __init__(
         self,
         light_pipe: LightPipe,
-        clearance: float = 0.0,
+        clearance: float | None = None,
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
-        profile = Pos(0, 0, light_pipe.loft_height - _EPS) * light_pipe.cutout_profile(clearance)
-        hole_part = extrude(profile, light_pipe.wall_thickness + 2 * _EPS)
+        epsilon = EPSILON.get()
+        profile = Pos(0, 0, light_pipe.loft_height - epsilon) * light_pipe.cutout_profile(CLEARANCE.get(clearance))
+        hole_part = extrude(profile, light_pipe.wall_thickness + 2 * epsilon)
 
         super().__init__(
             part=hole_part,

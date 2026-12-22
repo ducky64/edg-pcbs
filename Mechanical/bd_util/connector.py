@@ -4,6 +4,8 @@ Connector panel cutouts, following the bd_util.fastener hole conventions.
 Profile origin is on the board top surface, centered on the connector width along local X, with height along
 local +Y. To cut through a wall, place on the wall outer surface at the board top height with local -Z into the
 enclosure, e.g. Rot(90, 0, 0) for a -Y wall.
+
+clearance is per side, None uses fab.CLEARANCE.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from build123d import (
 )
 
 from bd_util._common import hole_depth
+from bd_util.fab import CLEARANCE
 
 
 class _ProfileHole(BasePartObject):
@@ -42,11 +45,12 @@ class UsbCReceptacleHole(_ProfileHole):
 
     def __init__(
         self,
-        clearance: float = 0.0,
+        clearance: float | None = None,
         depth: float | None = None,
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
+        clearance = CLEARANCE.get(clearance)
         profile = Pos(0, self._HEIGHT / 2) * RectangleRounded(
             self._WIDTH + 2 * clearance,
             self._HEIGHT + 2 * clearance,
@@ -66,7 +70,7 @@ class MolexKK254Hole(_ProfileHole):
     def __init__(
         self,
         pins: int,
-        clearance: float = 0.0,
+        clearance: float | None = None,
         depth: float | None = None,
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
@@ -74,6 +78,7 @@ class MolexKK254Hole(_ProfileHole):
         if pins < 2:
             raise ValueError(f"pins {pins} must be at least 2")
         housing_length = self._HOUSING_LENGTH_2PIN + (pins - 2) * self._PITCH
+        clearance = CLEARANCE.get(clearance)
         profile = Pos(0, self._PIN_SIZE / 2) * Rectangle(
             housing_length + 2 * clearance, self._HOUSING_WIDTH + 2 * clearance
         )
@@ -95,7 +100,7 @@ class JstShSideEntryHole(_ProfileHole):
         self,
         pins: int,
         protrusions: bool = True,
-        clearance: float = 0.0,
+        clearance: float | None = None,
         depth: float | None = None,
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
@@ -105,6 +110,7 @@ class JstShSideEntryHole(_ProfileHole):
         housing_length = self._HOUSING_LENGTH_2PIN + (pins - 2) * self._PITCH
         if protrusions:
             housing_length += self._HOUSING_PROTRUSION_LENGTH
+        clearance = CLEARANCE.get(clearance)
         profile = Pos(0, self._HOUSING_HEIGHT / 2) * Rectangle(
             housing_length + 2 * clearance, self._HOUSING_HEIGHT + 2 * clearance
         )

@@ -19,6 +19,16 @@ Parametric enclosures in `build123d`, plus `bd_util`, a library of reusable feat
     - `depth=None` is through-all cut.
 
 
+## Fabrication variables
+
+Settings, particularly tolerances and printing geometry, shared by many features are context variables, defined in `bd_util/fab.py`.
+Use these.
+
+bd_util, as a library, should support both the explicit format (via `__init__` args, takes precedence) and the context variable format.
+
+Top-level designs exclusively use the context variable format.
+
+
 ## Code style
 
 - Shared parameters are at the top of the file.
@@ -29,3 +39,10 @@ Parametric enclosures in `build123d`, plus `bd_util`, a library of reusable feat
   - Examples: `Flange`, `CrushRibs`, `PrintabilityBridge`
   - These build geometry in a private `_make(...)` relative to its parents' local origin.
   - These may have basic validations in `__post_init__`
+
+
+## Tests
+
+```bash
+python -m unittest
+```
