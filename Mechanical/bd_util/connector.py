@@ -11,7 +11,10 @@ clearance is per side, None uses fab.CLEARANCE.
 from __future__ import annotations
 
 from build123d import (
+    Align,
     BasePartObject,
+    Box,
+    Circle,
     Mode,
     Pos,
     Rectangle,
@@ -51,10 +54,11 @@ class UsbCReceptacleHole(_ProfileHole):
         mode: Mode = Mode.SUBTRACT,
     ):
         clearance = CLEARANCE.get(clearance)
-        profile = Pos(0, self._HEIGHT / 2) * RectangleRounded(
+        profile = Pos(0, -clearance) * RectangleRounded(
             self._WIDTH + 2 * clearance,
             self._HEIGHT + 2 * clearance,
             self._RADIUS + clearance,
+            align=(Align.CENTER, Align.MIN),
         )
         super().__init__(profile, depth, rotation, mode)
 
@@ -111,7 +115,48 @@ class JstShSideEntryHole(_ProfileHole):
         if protrusions:
             housing_length += self._HOUSING_PROTRUSION_LENGTH
         clearance = CLEARANCE.get(clearance)
-        profile = Pos(0, self._HOUSING_HEIGHT / 2) * Rectangle(
-            housing_length + 2 * clearance, self._HOUSING_HEIGHT + 2 * clearance
+        profile = Pos(0, -clearance) * Rectangle(
+            housing_length + 2 * clearance,
+            self._HOUSING_HEIGHT + 2 * clearance,
+            align=(Align.CENTER, Align.MIN),
         )
         super().__init__(profile, depth, rotation, mode)
+
+
+class Pj_036Ah(BasePartObject):
+    """PJ-036AH barrel jack, sitting directly on the board: both the body and the hole for the barrel.
+
+    Unlike the other cutouts, this has geometry on both sides of the origin, which must be at the board edge:
+    the body extends toward local +Z (over the board), and the barrel hole toward local -Z (out through the wall).
+
+    depth is of the barrel hole only, from the board edge.
+    """
+
+    _BODY_LENGTH = 14.5  # normal to the board edge
+    _BODY_WIDTH = 9.0  # along the board edge
+    _BODY_HEIGHT = 11.0
+    _BARREL_DIAMETER = 6.3
+    _BARREL_HEIGHT = 6.5  # centerline, from the board surface
+
+    def __init__(
+        self,
+        clearance: float | None = None,
+        depth: float | None = None,
+        rotation: RotationLike = (0, 0, 0),
+        mode: Mode = Mode.SUBTRACT,
+    ):
+        clearance = CLEARANCE.get(clearance)
+        self.hole_depth = hole_depth(depth)
+        body = Pos(0, -clearance, -clearance) * Box(
+            self._BODY_WIDTH + 2 * clearance,
+            self._BODY_HEIGHT + 2 * clearance,
+            self._BODY_LENGTH + 2 * clearance,
+            align=(Align.CENTER, Align.MIN, Align.MIN),
+        )
+        barrel_profile = Pos(0, self._BARREL_HEIGHT) * Circle(self._BARREL_DIAMETER / 2 + clearance)
+        super().__init__(
+            part=body + extrude(barrel_profile, self.hole_depth, dir=(0, 0, -1)),
+            align=None,
+            rotation=rotation,
+            mode=mode,
+        )
