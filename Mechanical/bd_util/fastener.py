@@ -10,7 +10,7 @@ Fastener holes for 3D printed parts, complementing bd_warehouse.fastener and fol
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import radians, sqrt, tan
+from math import radians, tan
 from typing import Iterable
 
 from build123d import (
@@ -28,29 +28,28 @@ from build123d import (
     Sketch,
     SlotCenterToCenter,
     extrude,
-    loft,
     offset,
 )
 from bd_warehouse.fastener import ClearanceHole, Nut, Screw
 
 from bd_util._common import hole_depth
-from bd_util.fab import FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, Fit
+from bd_util.fab import EPSILON, FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, Fit
 
 
 @dataclass(frozen=True)
 class PrintabilityBridge:
     """Makes a pocket printable without support when it opens downward, toward the build plate, by stepping from the
-    pocket to the clearance hole so that every bridge is straight and anchored at both ends:
-      1. a strip the width of the clearance hole across the pocket plan, one layer: the first roof layer bridges across
-         the pocket on either side of the strip
-      2. a square of the clearance hole width, one layer: this layer bridges across the strip on either side
-      3. a ruled loft from the square to the clearance hole: the corners overhang at overhang_angle, without bridging
+    pocket to the hole so that every bridge is straight and anchored at both ends:
+      1. the first (lowest) roof layer bridges across the pocket, as two strips on each side of the hole
+      2. the second layer bridges across the first layer perpendicularly, as two strips on each side of the hole,
+         leaving a rectangular outline of the hole open
+      3. a taper at overhang_angle shrinking the rectangle until it is within the hole
 
     Args:
         layer_height: of steps 1 and 2, which should match the print layers. None uses fab.LAYER_HEIGHT.
-        angle: strip direction from local +X, counterclockwise. The default runs flat-to-flat on bd_warehouse hex nuts,
-            which have corners on +X.
-        overhang_angle: of the loft corners, from the hole axis. None uses fab.OVERHANG_ANGLE.
+        angle: default strip direction from local +X, counterclockwise. This default runs flat-to-flat on bd_warehouse
+            hex nuts, which have corners on +X.
+        overhang_angle: of the taper sides, from the hole axis. None uses fab.OVERHANG_ANGLE.
     """
 
     layer_height: float | None = None
@@ -61,30 +60,60 @@ class PrintabilityBridge:
         object.__setattr__(self, "layer_height", LAYER_HEIGHT.get(self.layer_height))
         object.__setattr__(self, "overhang_angle", OVERHANG_ANGLE.get(self.overhang_angle))
 
-    def taper_height(self, width: float) -> float:
-        """Of the loft, from the square corners in to the clearance hole of diameter width."""
-        return (sqrt(2) - 1) * width / 2 / tan(radians(self.overhang_angle))
+    def _plans(self, pocket_plan: Sketch, hole_plan: Sketch, angle: float) -> tuple[Sketch, Sketch]:
+        """Returns the strip, as wide as the hole and spanning the pocket, and the bounding rectangle of the hole. Both
+        are aligned to angle, and may extend outside of pocket_plan."""
+        pocket_bounds = (Rot(0, 0, -angle) * pocket_plan).bounding_box()
+        hole_bounds = (Rot(0, 0, -angle) * hole_plan).bounding_box()
+        pocket_center, hole_center = pocket_bounds.center(), hole_bounds.center()
+        strip = Pos(pocket_center.X, hole_center.Y) * Rectangle(pocket_bounds.size.X, hole_bounds.size.Y)
+        rectangle = Pos(hole_center.X, hole_center.Y) * Rectangle(hole_bounds.size.X, hole_bounds.size.Y)
+        return Rot(0, 0, angle) * strip, Rot(0, 0, angle) * rectangle
 
-    def depth(self, width: float) -> float:
-        """Past the pocket bottom, for a clearance hole of diameter width."""
-        return 2 * self.layer_height + self.taper_height(width)
+    def _make(
+        self,
+        pocket_plan: Sketch,
+        hole_plan: Sketch,
+        pocket_depth: float,
+        angle: float | None = None,
+        max_depth: float | None = None,
+    ) -> Part:
+        """In the hole frame, extending down (toward -Z) from the pocket bottom at -pocket_depth, and within
+        pocket_plan.
 
-    def _make(self, pocket_plan: Sketch, pocket_depth: float, width: float) -> Part:
-        """In the hole frame, extending down (toward -Z) from the pocket bottom at -pocket_depth."""
-        size = pocket_plan.bounding_box().size
-        strip = Rot(0, 0, self.angle) * Rectangle(2 * max(size.X, size.Y), width)
-        square = Rot(0, 0, self.angle) * Rectangle(width, width)
-        bridge = Pos(0, 0, -pocket_depth) * extrude(strip & pocket_plan, self.layer_height, dir=(0, 0, -1))
-        bridge += Pos(0, 0, -pocket_depth - self.layer_height) * extrude(square, self.layer_height, dir=(0, 0, -1))
-        taper_top = Pos(0, 0, -pocket_depth - 2 * self.layer_height)
-        bridge += loft(
-            [
-                taper_top * square,
-                taper_top * Pos(0, 0, -self.taper_height(width)) * Circle(width / 2),
-            ],
-            ruled=True,
+        This doesn't include the hole itself, which the caller must also cut. The taper continues inside the hole until
+        the rectangle closes, so blind holes should set max_depth.
+
+        Args:
+            hole_plan: must be within pocket_plan, but doesn't need to be centered, convex, or a single face
+            angle: strip direction from local +X, counterclockwise. None uses self.angle.
+            max_depth: from the hole surface (like pocket_depth), cutting off anything deeper. None is unlimited.
+        """
+        if max_depth is not None and not max_depth > pocket_depth:
+            raise ValueError(f"max_depth {max_depth:.3f} must exceed the pocket depth {pocket_depth:.3f}")
+        if any(face.inner_wires() for face in hole_plan.faces()):
+            raise ValueError("hole_plan must not have inner cutouts")
+        if sum(face.area for face in (hole_plan - pocket_plan).faces()) > 1e-6:
+            raise ValueError("hole_plan must be within pocket_plan")
+        strip, rectangle = self._plans(pocket_plan, hole_plan, self.angle if angle is None else angle)
+
+        # stop just short of closing to a line, which is degenerate
+        width = min(edge.length for edge in rectangle.edges())
+        taper_height = (width - EPSILON.get()) / 2 / tan(radians(self.overhang_angle))
+        if taper_height <= 0:
+            raise ValueError(f"hole_plan width {width:.3f} is too small to taper")
+
+        down = (0, 0, -1)
+        bridge = extrude(strip, self.layer_height, dir=down)
+        bridge += Pos(0, 0, -self.layer_height) * extrude(rectangle, self.layer_height, dir=down)
+        bridge += Pos(0, 0, -2 * self.layer_height) * extrude(
+            rectangle, taper_height, dir=down, taper=self.overhang_angle
         )
-        return bridge
+        height = 2 * self.layer_height + taper_height
+        if max_depth is not None:
+            height = min(height, max_depth - pocket_depth)
+        bridge &= extrude(pocket_plan, height, dir=down)
+        return Pos(0, 0, -pocket_depth) * bridge
 
 
 class CaptiveNutHole(BasePartObject):
@@ -116,14 +145,14 @@ class CaptiveNutHole(BasePartObject):
         self.pocket_depth = fastener.nut_thickness
         clearance_diameter = fastener.clearance_hole_diameters[fit]
         self.nut_clearance = nut_clearance = PRESS_FIT_CLEARANCE.get(nut_clearance)
-        roof_depth = self.pocket_depth + (0.0 if bridge is None else bridge.depth(clearance_diameter))
-        if not self.hole_depth > roof_depth:
-            raise ValueError(f"depth {self.hole_depth:.3f} must exceed the pocket and bridge depth {roof_depth:.3f}")
+        if not self.hole_depth > self.pocket_depth:
+            raise ValueError(f"depth {self.hole_depth:.3f} must exceed the pocket depth {self.pocket_depth:.3f}")
 
         pocket_plan = offset(fastener.nut_plan(), nut_clearance, kind=Kind.INTERSECTION)
         hole_part = extrude(pocket_plan, self.pocket_depth, dir=(0, 0, -1))
         if bridge is not None:
-            hole_part += bridge._make(pocket_plan, self.pocket_depth, clearance_diameter)
+            hole_plan = Sketch() + Circle(clearance_diameter / 2)
+            hole_part += bridge._make(pocket_plan, hole_plan, self.pocket_depth, max_depth=self.hole_depth)
         # explicit depth, since a nested object doesn't see the caller's builder
         hole_part += ClearanceHole(
             fastener,
