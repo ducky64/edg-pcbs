@@ -77,7 +77,7 @@ LED_START_ANGLE = 30.0
 KNOB_HOLE_DIAMETER = 10.0  # also the knob cover diameter inside the hole
 
 # Enclosure definition
-WALL_THICKNESS = 1.4
+WALL_THICKNESS = 1.4  # nominal excluding clearances
 BOSS_DIAMETER = 8.0  # clipped to the enclosure outline
 
 # absolute Z
@@ -99,7 +99,7 @@ def board_outline() -> Sketch:
 def wall_profile() -> tuple[Sketch, Sketch]:
     """Enclosure wall (inner, outer) surface outlines."""
     inner = offset(board_outline(), CLEARANCE.get())
-    outer = offset(inner, WALL_THICKNESS)
+    outer = offset(board_outline(), WALL_THICKNESS)
     return inner, outer
 
 
