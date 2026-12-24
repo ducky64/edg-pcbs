@@ -40,10 +40,11 @@ class _ProfileHole(BasePartObject):
 
 
 class UsbCReceptacleHole(_ProfileHole):
-    """USB Type-C receptacle shell, sitting directly on the board."""
+    """USB Type-C receptacle shell (XKB_U262-16XN-4BVC11), sitting directly on the board."""
 
     _WIDTH = 8.94
     _HEIGHT = 3.15
+    _LENGTH = 2.60 + 4.15 + 1.10/2  # excluding solder tails
     _RADIUS = 1.25
 
     def __init__(
