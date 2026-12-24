@@ -17,6 +17,7 @@ from build123d import (
     Color,
     Cylinder,
     Locations,
+    Mode,
     Part,
     Plane,
     Pos,
@@ -31,7 +32,7 @@ from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut
 from bd_util.connector import PinHeaderHole, UsbCReceptacleHole
 from bd_util.control import MxKeyswitchHole, Pec11sHole
 from bd_util.export import ExportPart, export_parts
-from bd_util.fab import EPSILON, FASTENER_FIT
+from bd_util.fab import CLEARANCE, EPSILON, FASTENER_FIT
 from bd_util.fastener import CaptiveNutHole, PrintabilityBridge
 from fab import fab_config
 
@@ -55,11 +56,11 @@ USB_X = 0.0  # on +Y edge
 # absolute Z
 PLATE_TOP_Z = MxKeyswitchHole.LIP_HEIGHT
 FRAME_TOP_Z = -PCB_THICKNESS
-FRAME_BOTTOM_Z = FRAME_TOP_Z - 3.4  # clears the bottom components, and flush with the screw tip
+FRAME_BOTTOM_Z = FRAME_TOP_Z - 3.0  # clears the bottom components
 
-# plate screws into captive nuts in the frame, screw length is from PLATE_TOP_Z to FRAME_BOTTOM_Z
+# plate screws into captive nuts in the frame, recessed into the plate so the tip ends just within the nut
 FASTENER_SIZE = "M2.5-0.45"
-SCREW_LENGTH = 10
+SCREW_LENGTH = 6  # including the head
 SCREW = CounterSunkScrew(size=FASTENER_SIZE, length=SCREW_LENGTH, fastener_type="iso7046")
 
 
@@ -81,6 +82,10 @@ def make_plate() -> Part:
     CAVITY_Y = (9.2, 31.6)
     BOSS_DIAMETER = 6.0  # from the mounting hole to the outline
 
+    # full nut engagement less CLEARANCE, so the screw doesn't protrude from the frame bottom
+    screw_top_z = FRAME_BOTTOM_Z + CLEARANCE.get() + SCREW_LENGTH
+    recess_radius = SCREW.screw_data["dk"] / 2 + CLEARANCE.get()
+
     cavity_z = (-EPSILON.get(), PLATE_TOP_Z - SKIN_THICKNESS)
     footprint = extrude(board_outline(), PLATE_TOP_Z)
     cavity = box_between(CAVITY_X, CAVITY_Y, cavity_z)
@@ -99,8 +104,14 @@ def make_plate() -> Part:
             PinHeaderHole(4)
         with Locations(Pos(USB_X, PCB_TOP, 0) * Rot(0, 0, 180)):
             UsbCReceptacleHole()
-        with Locations(*[Pos(x, y, PLATE_TOP_Z) for x, y, _ in MOUNT_HOLES]):
+        with Locations(*[Pos(x, y, screw_top_z) for x, y, _ in MOUNT_HOLES]):
             ClearanceHole(SCREW, fit=FASTENER_FIT.get(), counter_sunk=True)
+            Cylinder(
+                recess_radius,
+                PLATE_TOP_Z - screw_top_z + EPSILON.get(),
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+                mode=Mode.SUBTRACT,
+            )
     return builder.part
 
 
