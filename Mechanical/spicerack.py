@@ -12,7 +12,22 @@ from dataclasses import dataclass
 from math import radians, tan
 from pathlib import Path
 
-from build123d import Align, Box, Color, Location, Part, Plane, Polygon, Pos, Rot, Trapezoid, extrude
+from build123d import (
+    Align,
+    Axis,
+    Box,
+    Color,
+    Location,
+    Part,
+    Plane,
+    Polygon,
+    Pos,
+    Rot,
+    Trapezoid,
+    chamfer,
+    extrude,
+    mirror,
+)
 
 from bd_util.dovetail import DovetailProfile, DovetailSocket, DovetailTail
 from bd_util.export import ExportPart, export_parts
@@ -24,24 +39,24 @@ from fab import fab_config
 class SpiceRack:
     """
     Args:
-        bay_width: between webs, including clearance around the item
+        bay_width: between uprights, including clearance around the item
         bay_height: from a ledge to the underside of the ledge above, including clearance
-        bay_depth: from the front to the backstop, including the entry ramp
+        bay_depth: from the front to the backstop, including the ledge chamfer
         cant: raises the front, with each row shifted forward to stack vertically
     """
 
     bay_width: float = 43.0  # exact, including any clearancing
     bay_height: float = 43.0  # exact, including any clearancing
     bay_depth: float = 60.0
-    cant: float = 0.0
+    cant: float = 10.0
     n_rows: int = 2
     n_columns: int = 2
 
     UPRIGHT_THICKNESS = 8.0
     LEDGE_THICKNESS = 4.0
-    LEDGE_PROTRUSION = 8.0  # from each side of the web
-    RAMP_ANGLE = 30.0  # of the ledge top and bottom faces, from the Y axis
-    BACKSTOP_DEPTH = 4.0  # also the socket stop length
+    LEDGE_PROTRUSION = 8.0  # from each side of the upright
+    FRONT_CHAMFER = 1.0  # of the ledge top and bottom, and upright sides
+    BACKSTOP_DEPTH = 2.0  # also the socket stop length
     BASE_THICKNESS = 4.0  # at the rear
     BRACE_HEIGHT = 10.0
     BRACE_THICKNESS = 4.0
@@ -56,10 +71,6 @@ class SpiceRack:
     @property
     def pitch_z(self) -> float:
         return self.bay_height + self.LEDGE_THICKNESS
-
-    @property
-    def ramp_length(self) -> float:
-        return self.LEDGE_THICKNESS / 2 / tan(radians(self.RAMP_ANGLE))
 
     @property
     def depth(self) -> float:
@@ -99,19 +110,23 @@ class SpiceRack:
         """At the bottom row and first column."""
         top = self.pitch_z
         body = Box(self.UPRIGHT_THICKNESS, self.tail_length, top, align=(Align.CENTER, Align.MIN, Align.MIN))
+        body += DovetailTail(self.DOVETAIL, self.tail_length)
+
+        # sized at the body edge, continuing along the same plane through the wider tail
+        epsilon = EPSILON.get()
+        chamfer_x = self.UPRIGHT_THICKNESS / 2 - self.FRONT_CHAMFER
+        cut_size = self.DOVETAIL.tail_width / 2 - chamfer_x + epsilon
+        cut_profile = Pos(chamfer_x, 0) * Polygon(
+            (-epsilon, -epsilon), (cut_size, -epsilon), (cut_size, cut_size), align=None
+        )
+        cut = Pos(0, 0, -self.DOVETAIL.depth - epsilon) * extrude(cut_profile, top + self.DOVETAIL.depth + 2 * epsilon)
+        body -= cut + mirror(cut, Plane.YZ)
 
         ledge_bottom = self.bay_height
-        tip_z = (ledge_bottom + top) / 2
-        ledge_profile = Polygon(
-            (0, tip_z - EPSILON.get() / 2),
-            (self.ramp_length, ledge_bottom),
-            (self.depth, ledge_bottom),
-            (self.depth, top),
-            (self.ramp_length, top),
-            (0, tip_z + EPSILON.get() / 2),
-            align=None,
+        ledges = Pos(0, 0, ledge_bottom) * Box(
+            self.upright_width, self.depth, self.LEDGE_THICKNESS, align=(Align.CENTER, Align.MIN, Align.MIN)
         )
-        ledges = extrude(Plane.YZ * ledge_profile, self.upright_width / 2, both=True)
+        ledges = chamfer(ledges.edges().filter_by(Axis.X).group_by(Axis.Y)[0], self.FRONT_CHAMFER)
 
         # continues the body to the rear, clear of the socket stop below so only the tail sets the height
         backstop_width = self.UPRIGHT_THICKNESS + 2 * self.BACKSTOP_DEPTH * tan(radians(OVERHANG_ANGLE.get()))
@@ -124,7 +139,6 @@ class SpiceRack:
         )
 
         upright = body + ledges + backstop
-        upright += DovetailTail(self.DOVETAIL, self.tail_length)
         upright -= Pos(0, 0, top) * DovetailSocket(self.DOVETAIL, self.tail_length - self.row_shift)
         upright += self.brace_joint(0) * DovetailTail(self.DOVETAIL, self.brace_tail_length)
         return upright
