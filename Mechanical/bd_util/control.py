@@ -40,7 +40,7 @@ class MxKeyswitchHole(BasePartObject):
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
-        self.hole_height = height = hole_depth(height, "height")
+        self.hole_height = height = hole_depth(height)
         if height < self.LIP_HEIGHT:
             raise ValueError(f"height {height:.3f} must be at least the lip height {self.LIP_HEIGHT}")
         lip_size = self.CUTOUT_SIZE + 2 * PRESS_FIT_CLEARANCE.get(lip_clearance)
@@ -73,7 +73,7 @@ class Pec11sHole(BasePartObject):
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
-        self.hole_height = hole_depth(height, "height")
+        self.hole_height = hole_depth(height)
         clearance = CLEARANCE.get(clearance)
         profile = Rectangle(self.BODY_WIDTH + 2 * clearance, self.BODY_LENGTH + 2 * clearance)
         super().__init__(part=extrude(profile, self.hole_height), align=None, rotation=rotation, mode=mode)
