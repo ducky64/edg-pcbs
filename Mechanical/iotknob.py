@@ -145,21 +145,17 @@ def make_light_pipe() -> LightPipe:
 
 def cut_connectors(power_connector: type[BasePartObject] = UsbCReceptacleHole) -> None:
     """Cuts in the active BuildPart. Shared by both parts, since openings may span the split."""
-    wall_x = PCB_WIDTH / 2  # approx inner wall surface
-    wall_y = PCB_LENGTH / 2
-    # -Y wall
-    with Locations(Plane((POWER_X, -wall_y, BOARD_TOP_Z), x_dir=(-1, 0, 0), z_dir=(0, 1, 0))):
+    edge_x = PCB_WIDTH / 2
+    edge_y = PCB_LENGTH / 2
+    with Locations(Pos(POWER_X, -edge_y, BOARD_TOP_Z)):
         power_connector()
-    # +Y wall
-    with Locations(Plane((FAN_HEADER_X, wall_y, BOARD_TOP_Z), x_dir=(1, 0, 0), z_dir=(0, -1, 0))):
+    with Locations(Pos(FAN_HEADER_X, edge_y, BOARD_TOP_Z) * Rot(0, 0, 180)):
         MolexKK254Hole(4)
-    # +/-X walls
-    for x, x_dir, z_dir in [
-        (wall_x, (0, -1, 0), (-1, 0, 0)),
-        (-wall_x, (0, 1, 0), (1, 0, 0)),
-    ]:
-        with Locations(Plane((x, QWIIC_Y, TOP_BOARD_TOP_Z), x_dir=x_dir, z_dir=z_dir)):
-            JstShSideEntryHole(4)
+    with Locations(
+        Pos(edge_x, QWIIC_Y, TOP_BOARD_TOP_Z) * Rot(0, 0, 90),
+        Pos(-edge_x, QWIIC_Y, TOP_BOARD_TOP_Z) * Rot(0, 0, -90),
+    ):
+        JstShSideEntryHole(4)
 
 
 def make_bottom() -> Part:

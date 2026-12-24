@@ -28,7 +28,7 @@ from build123d import (
 )
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut
 
-from bd_util.connector import PinHeaderHole
+from bd_util.connector import PinHeaderHole, UsbCReceptacleHole
 from bd_util.control import MxKeyswitchHole, Pec11sHole
 from bd_util.export import ExportPart, export_parts
 from bd_util.fab import EPSILON, FASTENER_FIT
@@ -79,17 +79,11 @@ def make_plate() -> Part:
     SKIN_THICKNESS = 1.5  # over the cavity
     CAVITY_X = (-9.0, 47.1)
     CAVITY_Y = (9.2, 31.6)
-    USB_NOTCH_WIDTH = 10.8  # through the top edge, including the shell solder tabs
     BOSS_DIAMETER = 6.0  # from the mounting hole to the outline
 
     cavity_z = (-EPSILON.get(), PLATE_TOP_Z - SKIN_THICKNESS)
     footprint = extrude(board_outline(), PLATE_TOP_Z)
     cavity = box_between(CAVITY_X, CAVITY_Y, cavity_z)
-    cavity += box_between(
-        (USB_X - USB_NOTCH_WIDTH / 2, USB_X + USB_NOTCH_WIDTH / 2),
-        (CAVITY_Y[0], PCB_TOP + EPSILON.get()),
-        cavity_z,
-    )
     boss = Cylinder(BOSS_DIAMETER / 2, PLATE_TOP_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))
     plate = footprint - cavity
     for x, y, _ in MOUNT_HOLES:
@@ -103,6 +97,8 @@ def make_plate() -> Part:
             Pec11sHole()
         with Locations(HEADER):
             PinHeaderHole(4)
+        with Locations(Pos(USB_X, PCB_TOP, 0) * Rot(0, 0, 180)):
+            UsbCReceptacleHole()
         with Locations(*[Pos(x, y, PLATE_TOP_Z) for x, y, _ in MOUNT_HOLES]):
             ClearanceHole(SCREW, fit=FASTENER_FIT.get(), counter_sunk=True)
     return builder.part

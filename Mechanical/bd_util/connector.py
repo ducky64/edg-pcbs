@@ -1,11 +1,12 @@
 """
-Connector panel cutouts, following the bd_util.fastener hole conventions.
+Connector cutouts, in board coordinates: placed on the board top surface, with local +Z up from the board.
 
-Profile origin is on the board top surface, centered on the connector width along local X, with height along
-local +Y. To cut through a wall, place on the wall outer surface at the board top height with local -Z into the
-enclosure, e.g. Rot(90, 0, 0) for a -Y wall.
+Side-entry connectors have their origin at the connector mating edge (sometimes the board edge), centered on the
+connector width along local X, and face local -Y.
+They cut horizontally out through the side wall, by depth outward (Y), or None for through the part.
+As placed, this is for a wall on the -Y side of the board, for others rotate about Z: 90 for +X, 180 for +Y, -90 for -X.
 
-clearance is per side, None uses fab.CLEARANCE.
+Vertical connectors have their origin at the center of the pins, and cut toward local +Z.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ from build123d import (
     Box,
     Circle,
     Mode,
+    Part,
+    Plane,
     Pos,
     Rectangle,
     RectangleRounded,
@@ -28,23 +31,32 @@ from bd_util._common import hole_depth
 from bd_util.fab import CLEARANCE
 
 
-class _ProfileHole(BasePartObject):
-    def __init__(self, profile: Sketch, depth: float | None, rotation: RotationLike, mode: Mode):
+class _SideEntryHole(BasePartObject):
+    """Cuts profile outward (toward local -Y) from the board edge, and optionally body, which is in the local frame.
+
+    profile is as seen facing the connector from outside the board, with X along the board edge and Y up from the board.
+    """
+
+    def __init__(
+        self, profile: Sketch, depth: float | None, rotation: RotationLike, mode: Mode, body: Part | None = None
+    ):
         self.hole_depth = hole_depth(depth)
-        super().__init__(
-            part=extrude(profile, self.hole_depth, dir=(0, 0, -1)),
-            align=None,
-            rotation=rotation,
-            mode=mode,
-        )
+        hole_part = extrude(Plane.XZ * profile, self.hole_depth)
+        if body is not None:
+            hole_part += body
+        super().__init__(part=hole_part, align=None, rotation=rotation, mode=mode)
 
 
-class UsbCReceptacleHole(_ProfileHole):
-    """USB Type-C receptacle shell (XKB_U262-16XN-4BVC11), sitting directly on the board."""
+class UsbCReceptacleHole(_SideEntryHole):
+    """USB Type-C receptacle (XKB_U262-16XN-4BVC11), sitting directly on the board: both the shell over the board, and
+    the shell-sized opening through the wall.
+
+    The shell lower half has square corners, for the solder legs.
+    """
 
     _WIDTH = 8.94
     _HEIGHT = 3.15
-    _LENGTH = 2.60 + 4.15 + 1.10/2  # excluding solder tails
+    _LENGTH = 2.60 + 4.15 + 1.10 / 2  # from the front face, excluding solder tails
     _RADIUS = 1.25
 
     def __init__(
@@ -61,10 +73,14 @@ class UsbCReceptacleHole(_ProfileHole):
             self._RADIUS + clearance,
             align=(Align.CENTER, Align.MIN),
         )
-        super().__init__(profile, depth, rotation, mode)
+        legs_profile = Pos(0, -clearance) * Rectangle(
+            self._WIDTH + 2 * clearance, self._HEIGHT / 2 + clearance, align=(Align.CENTER, Align.MIN)
+        )
+        shell = extrude(Plane.XZ * (profile + legs_profile), self._LENGTH + clearance, dir=(0, 1, 0))
+        super().__init__(profile, depth, rotation, mode, body=shell)
 
 
-class MolexKK254Hole(_ProfileHole):
+class MolexKK254Hole(_SideEntryHole):
     """Mating crimp housing for a Molex KK 254 header (e.g. PC fan), pins parallel to and resting on the board."""
 
     _PITCH = 2.54
@@ -90,7 +106,7 @@ class MolexKK254Hole(_ProfileHole):
         super().__init__(profile, depth, rotation, mode)
 
 
-class JstShSideEntryHole(_ProfileHole):
+class JstShSideEntryHole(_SideEntryHole):
     """JST SH side-entry SMD connector, SMxxB-SRSS-TB. 4-pin is used for qwiic.
 
     protrusions defines whether the cut includes protrusions on the side of the connectors.
@@ -124,14 +140,9 @@ class JstShSideEntryHole(_ProfileHole):
         super().__init__(profile, depth, rotation, mode)
 
 
-class Pj_036Ah(BasePartObject):
-    """PJ-036AH barrel jack, sitting directly on the board: both the body and the hole for the barrel.
-
-    Unlike the other cutouts, this has geometry on both sides of the origin, which must be at the board edge:
-    the body extends toward local +Z (over the board), and the barrel hole toward local -Z (out through the wall).
-
-    depth is of the barrel hole only, from the board edge.
-    """
+class Pj_036Ah(_SideEntryHole):
+    """PJ-036AH barrel jack, sitting directly on the board: both the body over the board, and the hole through the wall
+    for the barrel."""
 
     _BODY_LENGTH = 14.5  # normal to the board edge
     _BODY_WIDTH = 9.0  # along the board edge
@@ -147,20 +158,14 @@ class Pj_036Ah(BasePartObject):
         mode: Mode = Mode.SUBTRACT,
     ):
         clearance = CLEARANCE.get(clearance)
-        self.hole_depth = hole_depth(depth)
         body = Pos(0, -clearance, -clearance) * Box(
             self._BODY_WIDTH + 2 * clearance,
-            self._BODY_HEIGHT + 2 * clearance,
             self._BODY_LENGTH + 2 * clearance,
+            self._BODY_HEIGHT + 2 * clearance,
             align=(Align.CENTER, Align.MIN, Align.MIN),
         )
         barrel_profile = Pos(0, self._BARREL_HEIGHT) * Circle(self._BARREL_DIAMETER / 2 + clearance)
-        super().__init__(
-            part=body + extrude(barrel_profile, self.hole_depth, dir=(0, 0, -1)),
-            align=None,
-            rotation=rotation,
-            mode=mode,
-        )
+        super().__init__(barrel_profile, depth, rotation, mode, body=body)
 
 
 class PinHeaderHole(BasePartObject):
