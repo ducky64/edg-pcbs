@@ -160,3 +160,29 @@ class Pj_036Ah(BasePartObject):
             rotation=rotation,
             mode=mode,
         )
+
+
+class PinHeaderHole(BasePartObject):
+    """Mating female housing (e.g. DuPont) for a vertical 2.54mm pin header, centered on the pins along local X.
+
+    Args:
+        height: from the board top surface, None is through the part
+    """
+
+    _PITCH = 2.54
+
+    def __init__(
+        self,
+        pins: int,
+        rows: int = 1,
+        height: float | None = None,
+        clearance: float | None = None,
+        rotation: RotationLike = (0, 0, 0),
+        mode: Mode = Mode.SUBTRACT,
+    ):
+        if pins < 1 or rows < 1:
+            raise ValueError(f"pins {pins} and rows {rows} must be at least 1")
+        self.hole_height = hole_depth(height)
+        clearance = CLEARANCE.get(clearance)
+        profile = Rectangle(pins * self._PITCH + 2 * clearance, rows * self._PITCH + 2 * clearance)
+        super().__init__(part=extrude(profile, self.hole_height), align=None, rotation=rotation, mode=mode)
