@@ -25,6 +25,7 @@ from build123d import (
     Rectangle,
     Rot,
     Sketch,
+    Text,
     Trapezoid,
     Vector,
     chamfer,
@@ -38,6 +39,24 @@ from bd_util.fab import CLEARANCE, EPSILON, OVERHANG_ANGLE
 from fab import fab_config
 
 UPRIGHT_DOVETAIL_CLEARANCE = 0.1  # tighter than the general clearance, for a snug sliding fit
+
+VERSION = "v0.3"  # debossed on parts, update on geometry changes
+VERSION_FONT = "singleline"  # bundled with build123d, so independent of system fonts
+VERSION_FONT_SIZE = 6.0
+VERSION_STROKE = 0.8
+VERSION_DEPTH = 0.4
+
+
+def version_cutter() -> Part:
+    """Centered at the origin on the part surface, reading along +X as seen from +Z, and cutting toward -Z."""
+    text = Text(
+        VERSION,
+        VERSION_FONT_SIZE,
+        font=VERSION_FONT,
+        single_line_width=VERSION_STROKE,
+        align=(Align.CENTER, Align.CENTER),
+    )
+    return Pos(0, 0, EPSILON.get()) * extrude(text, VERSION_DEPTH + EPSILON.get(), dir=(0, 0, -1))
 
 
 @dataclass(frozen=True)
@@ -175,6 +194,11 @@ class SpiceRack:
         upright += Pos(0, self.depth, self.brace_joint(0).position.Z) * Box(
             self.UPRIGHT_THICKNESS, self.BRACE_THICKNESS, self.BRACE_CAP, align=(Align.CENTER, Align.MIN, Align.MAX)
         )
+
+        # reads upward on the rear face, between the brace and the ledge
+        brace_top = self.brace_joint(0).position.Z + self.BRACE_HEIGHT
+        version_plane = Plane((0, self.depth, (brace_top + ledge_bottom) / 2), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
+        upright -= version_plane * version_cutter()
         return upright
 
     def make_base(self) -> Part:
@@ -220,6 +244,11 @@ class SpiceRack:
         with CLEARANCE(UPRIGHT_DOVETAIL_CLEARANCE):
             for column in range(self.n_columns + 1):
                 base -= Pos(column * self.pitch_x, 0, 0) * DovetailSocket(self.DOVETAIL, self.tail_length)
+
+        # on the underside of the first bay, between the front edge and the cutout
+        cutout_front = self.depth / 2 - cutout.bounding_box().max.Y
+        underside = Plane((self.pitch_x / 2, 0, -front_thickness), x_dir=(1, 0, 0), z_dir=-up)
+        base -= underside * Pos(0, -cutout_front / 2) * version_cutter()
         return base
 
     def make_brace(self) -> Part:
