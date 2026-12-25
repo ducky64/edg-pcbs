@@ -37,7 +37,7 @@ light:
               } else if (id(ina219_voltage).state > 11.0) {
                 it[0] = Color(0, 255, 0, 255);
               } else {
-                it[0] = Color(255, 140, 0, 255);  // orange
+                it[0] = Color(255, 127, 0, 255);  // orange
               }
   - id: !extend ring
     effects:
@@ -47,7 +47,7 @@ light:
           lambda: |-
               for (int i = 0; i < 5; i++) {
                 if (id(fan_ctl).state && (id(fan_ctl).speed >= ((i * 100 + 50) / 5))) {
-                  it[i] = Color(191, 191, 0, 255);
+                  it[i] = Color(255, 255, 0, 255);
                 } else {
                   it[i] = Color(0, 0, 0, 0);
                 }

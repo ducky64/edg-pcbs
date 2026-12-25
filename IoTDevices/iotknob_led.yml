@@ -110,11 +110,11 @@ light:
               if (hand_state == HandGesture::State::TAP_WAIT) {
                 it[0] = Color(0, 0, 255, 255);  // blue
               } else if (hand_state == HandGesture::State::DIMMING) {
-                it[0] = Color(160, 0, 255, 255);  // violet
+                it[0] = Color(255, 0, 255, 255);  // violet
               } else if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
                 it[0] = Color(0, 255, 0, 255);
               } else {
-                it[0] = Color(255, 140, 0, 255);  // orange
+                it[0] = Color(255, 127, 0, 255);  // orange
               }
   - id: !extend ring
     effects:
@@ -127,7 +127,7 @@ light:
               for (int i = 0; i < 5; i++) {
                 // first pixel is lit whenever the strip is on
                 if (brightness > 0 && (i == 0 || brightness >= (i + 0.5f) / 5)) {
-                  it[i] = Color(191, 191, 0, 255);
+                  it[i] = Color(255, 255, 0, 255);
                 }
               }
 
