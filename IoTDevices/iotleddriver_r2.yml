@@ -56,15 +56,19 @@ output:
   - platform: ledc
     pin: GPIO4
     id: output_white
+    frequency: 25 kHz
   - platform: ledc
     pin: GPIO3
     id: output_red
+    frequency: 25 kHz
   - platform: ledc
     pin: GPIO1
     id: output_green
+    frequency: 25 kHz
   - platform: ledc
     pin: GPIO5
     id: output_blue
+    frequency: 25 kHz
 
 sensor:
   - platform: adc
