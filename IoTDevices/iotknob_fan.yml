@@ -37,7 +37,7 @@ light:
               } else if (id(ina219_voltage).state > 11.0) {
                 it[0] = Color(0, 255, 0, 255);
               } else {
-                it[0] = Color(255, 127, 0, 255);  // orange
+                it[0] = Color(255, 0, 0, 255);  // red
               }
   - id: !extend ring
     effects:

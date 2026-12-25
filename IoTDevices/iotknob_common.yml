@@ -5,7 +5,12 @@
 # - esphome: name
 # - a "Control" effect on both the status (single pixel) and ring (5 pixels, in order) lights,
 #   which is started when they turn on
-# Brightness and on / off for both come from the onboard_npx light.
+# Brightness and on / off for both come from the onboard_npx light, with brightness set from the illuminance
+# sensor while the auto brightness switch is on.
+
+substitutions:
+  ring_full_lux: "500"  # illuminance at which the ring is at full brightness
+  ring_min_brightness: "0.16"  # below 0.16, pixels are at their lowest level
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -48,7 +53,7 @@ light:
     setup_priority: 790  # after the segments (799), since on_state sets their brightness during setup
     initial_state:
       state: ON
-    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    restore_mode: ALWAYS_ON
     default_transition_length: 0s
     on_state:  # any change, including brightness and the restored state at boot
       - lambda: |-
@@ -171,7 +176,23 @@ sensor:
   - platform: bh1750
     id: illuminance
     name: "Illuminance"
-    update_interval: 60s
+    update_interval: 2s  # for ring brightness, a reading takes about 0.7s
+    filters:
+      - throttle_average: 60s  # only for the published value
+    on_raw_value:
+      - lambda: |-
+          auto &values = id(onboard_npx).remote_values;
+          if (std::isnan(x) || !values.is_on()) {
+            return;
+          }
+          // Light output proportional to illuminance, for constant contrast. The power undoes the light's
+          // gamma correction (default 2.8).
+          float brightness = powf(x / float(${ring_full_lux}), 1 / 2.8f);
+          brightness = std::clamp(brightness, float(${ring_min_brightness}), 1.0f);
+          auto call = id(onboard_npx).make_call();
+          call.set_brightness(brightness);
+          call.set_save(false);  // changes often, so avoid flash wear
+          call.perform();
   - platform: vl53l0x
     id: dist
     name: "Distance"
