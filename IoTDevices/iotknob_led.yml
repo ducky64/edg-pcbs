@@ -1,0 +1,164 @@
+# Common behavior for the LED strip variants (npx, ws2805), include as a package after iotknob_common.yml
+# and iotknob_ovp.yml.
+#
+# The strip is powered from the fan connector's switched power pin, with data on the fan pwm pin through the
+# 5v buffer. This requires the fan pwm FET (Q3) output to be disconnected.
+#
+# Variants must define the strip as a light with id: strip, on GPIO0 and with rmt_symbols: 96 if using RMT.
+#
+# Controls:
+# - knob: turn to dim, click to toggle
+# - hand over the distance sensor: pass over to toggle, or hold then raise / lower to dim
+
+substitutions:
+  vin_min: "4.0"  # volts, strip is not powered below this
+  knob_step: "0.05"  # brightness per detent
+  hand_gain: "5.0"  # brightness per meter of hand movement, 5.0 is full range over 20cm
+
+esphome:
+  includes:
+    - iotknob_gesture.h
+  on_boot:
+    - priority: -100
+      then:
+        - component.update: ina219_sensor  # strip is not powered until there is a voltage reading
+
+globals:
+  - id: hand_start_brightness
+    type: float
+    initial_value: "0"
+  - id: strip_powered
+    type: bool
+    initial_value: "false"
+  - id: strip_power_ms  # last time the strip needed power
+    type: uint32_t
+    initial_value: "0"
+
+script:
+  - id: strip_set_brightness  # turns off if zero or below
+    mode: restart
+    parameters:
+      brightness: float
+    then:
+      - lambda: |-
+          if (brightness < 0.005f) {
+            id(strip).turn_off().perform();
+          } else {
+            auto call = id(strip).turn_on();
+            call.set_brightness(std::min(brightness, 1.0f));
+            call.set_transition_length(150);
+            call.perform();
+          }
+  - id: strip_power_on
+    mode: single
+    then:
+      - output.turn_on: output_pwr
+      - delay: 20ms  # let the strip power up before driving data
+      - output.turn_on: output_npx_en
+      - delay: 1ms
+      - lambda: |-
+          // resend, since anything sent before power on was lost
+          if (id(strip).remote_values.is_on() && !id(strip).is_transformer_active()) {
+            auto call = id(strip).turn_on();
+            call.set_transition_length(0);
+            call.perform();
+          }
+
+interval:
+  - interval: 50ms  # strip power control
+    then:
+      - lambda: |-
+          if (id(strip).remote_values.is_on() || id(strip).is_transformer_active()) {
+            id(strip_power_ms) = millis();
+            if (!id(strip_powered)) {
+              id(strip_powered) = true;
+              id(strip_power_on).execute();
+            }
+          } else if (id(strip_powered) && millis() - id(strip_power_ms) > 500) {
+            id(strip_power_on).stop();
+            id(output_npx_en).turn_off();
+            id(output_pwr).turn_off();
+            id(strip_powered) = false;
+          }
+
+light:
+  - id: !extend ring
+    rmt_symbols: 48  # leaves enough RMT memory for the strip, the default uses all the TX channels
+    setup_priority: 801  # must be before the strip (default 800) for both to fit in RMT memory
+    effects:
+      - addressable_lambda:
+          name: "Control"
+          update_interval: 100ms
+          lambda: |-
+              it.all() = Color(0, 0, 0, 0);
+              if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
+                it[1] = Color(0, 255, 0, 255);
+              } else {
+                it[1] = Color(255, 0, 255, 255);
+              }
+
+              uint8_t ringIndices[] = {2, 3, 4, 5, 0};
+              float brightness = id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
+              for (int i = 0; i < 5; i++) {
+                // first pixel is lit whenever the strip is on
+                if (brightness > 0 && (i == 0 || brightness >= (i + 0.5f) / 5)) {
+                  it[ringIndices[i]] = Color(191, 191, 0, 255);
+                }
+              }
+
+binary_sensor:
+  - id: !extend encoder_sw
+    on_press:
+      - lambda: hand_gesture.inhibit(millis());
+    on_click:
+      - lambda: hand_gesture.inhibit(millis());
+      - light.toggle: strip
+
+sensor:
+  - id: !extend encoder
+    on_clockwise:
+      - lambda: |-
+          hand_gesture.inhibit(millis());
+          if (!id(strip).remote_values.is_on()) {  // first turn when off only turns on the strip
+            id(strip).turn_on().perform();
+          } else {
+            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() + ${knob_step});
+          }
+    on_anticlockwise:
+      - lambda: |-
+          hand_gesture.inhibit(millis());
+          if (id(strip).remote_values.is_on()) {
+            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() - ${knob_step});
+          }
+
+  - platform: vl53l0x
+    id: dist
+    name: "Distance"
+    internal: true
+    update_interval: 100ms
+    long_range: false
+    on_value:
+      - lambda: |-
+          switch (hand_gesture.update(millis(), x)) {
+            case HandGesture::Event::TAP:
+              id(strip).toggle().perform();
+              break;
+            case HandGesture::Event::START:  // if off, dims up from zero
+              id(hand_start_brightness) =
+                  id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
+              break;
+            case HandGesture::Event::MOVE: {
+              float brightness = id(hand_start_brightness) + hand_gesture.get_offset() * ${hand_gain};
+              // only a tap turns off, so lowering the hand stops at the dimmest
+              if (id(strip).remote_values.is_on() || brightness > 0.01f) {
+                id(strip_set_brightness).execute(std::max(brightness, 0.01f));
+              }
+              break;
+            }
+            default:
+              break;
+          }
+
+logger:
+  logs:
+    vl53l0x: INFO  # otherwise logs every reading

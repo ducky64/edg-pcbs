@@ -1,0 +1,34 @@
+# Knob with a 5v Neopixel (SK6812 RGB + warm white) string on the fan connector
+# Requires a 5v input (no USB PD), and the fan pwm FET (Q3) output disconnected
+
+substitutions:
+  strip_num_leds: "200"
+  strip_max_ma: "2000"  # estimated and limited by dimming, set for the USB supply
+
+esphome:
+  name: ducky-iotknobnpx
+  name_add_mac_suffix: true
+
+packages:
+  common: !include iotknob_common.yml
+  led: !include iotknob_led.yml
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: strip
+    name: "Strip"
+    channel_colors: RGBW  # W is warm white
+    chipset: sk6812
+    pin: GPIO0
+    num_leds: ${strip_num_leds}
+    rmt_symbols: 96
+    restore_mode: RESTORE_DEFAULT_OFF
+    power_estimation:
+      max_current_ma: ${strip_max_ma}
+    effects:
+      - addressable_rainbow:
+          name: "Rainbow"
+      - addressable_color_wipe:
+          name: "Color Wipe"
+      - addressable_twinkle:
+          name: "Twinkle"
