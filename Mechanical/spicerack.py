@@ -24,6 +24,7 @@ from build123d import (
     Pos,
     Rectangle,
     Rot,
+    Sketch,
     Trapezoid,
     Vector,
     chamfer,
@@ -114,6 +115,24 @@ class SpiceRack:
         origin = (column * self.pitch_x, self.depth, (self.bay_height - self.brace_tail_length) / 2)
         return Plane(origin, x_dir=(1, 0, 0), z_dir=(0, -1, 0)).location
 
+    def cutout_sketch(self, bay_size: float) -> Sketch:
+        """Hexagon to save material in a wall of a bay, centered, with the bay depth along X and bay_size along Y.
+
+        Corners are toward the front and rear, sloped to print without support when standing on the front.
+        """
+        cutout_x = self.depth / 2 - 1.5 * self.LEDGE_PROTRUSION
+        cutout_y = bay_size / 2 - self.LEDGE_PROTRUSION
+        flat_x = cutout_x - cutout_y / tan(radians(OVERHANG_ANGLE.get()))
+        return Polygon(
+            (cutout_x, 0),
+            (flat_x, cutout_y),
+            (-flat_x, cutout_y),
+            (-cutout_x, 0),
+            (-flat_x, -cutout_y),
+            (flat_x, -cutout_y),
+            align=None,
+        )
+
     def make_upright(self) -> Part:
         """At the bottom row and first column."""
         top = self.pitch_z
@@ -130,20 +149,7 @@ class SpiceRack:
         cut = Pos(0, 0, -self.DOVETAIL.depth - epsilon) * extrude(cut_profile, top + self.DOVETAIL.depth + 2 * epsilon)
         body -= cut + mirror(cut, Plane.YZ)
 
-        # hexagon with corners toward the front and rear, sloped to print without support
-        cutout_y = self.depth / 2 - 1.5 * self.LEDGE_PROTRUSION
-        cutout_z = self.bay_height / 2 - self.LEDGE_PROTRUSION
-        flat_y = cutout_y - cutout_z / tan(radians(OVERHANG_ANGLE.get()))
-        cutout_profile = Polygon(
-            (cutout_y, 0),
-            (flat_y, cutout_z),
-            (-flat_y, cutout_z),
-            (-cutout_y, 0),
-            (-flat_y, -cutout_z),
-            (flat_y, -cutout_z),
-            align=None,
-        )
-        cutout = extrude(Plane.YZ * cutout_profile, self.UPRIGHT_THICKNESS, both=True)
+        cutout = extrude(Plane.YZ * self.cutout_sketch(self.bay_height), self.UPRIGHT_THICKNESS, both=True)
         body -= Pos(0, self.depth / 2, self.bay_height / 2) * cutout
 
         ledge_bottom = self.bay_height
@@ -193,6 +199,8 @@ class SpiceRack:
         plan -= [location * joint.socket_sketch() for location in tail_locations]
         plan -= next_seam * between_tails
         plan += [next_seam * location * joint.tail_sketch() for location in tail_locations]
+        cutout = Rot(0, 0, 90) * self.cutout_sketch(self.bay_width)
+        plan -= [Pos((column + 0.5) * self.pitch_x, self.depth / 2) * cutout for column in range(self.n_columns)]
 
         front_thickness = self.BASE_THICKNESS + self.depth * tan(radians(self.cant))
         profile = Polygon(
