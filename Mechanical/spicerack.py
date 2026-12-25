@@ -64,7 +64,7 @@ class SpiceRack:
     BACKSTOP_DEPTH = 2.0  # also the socket stop length
     BASE_THICKNESS = 4.0  # at the rear
     JOINT_WIDTH = UPRIGHT_THICKNESS + 2 * 4.0  # overlap of adjacent base plates and braces, around the shared upright
-    JOINT_FINGERS = 2  # of the left base plate, with one less on the right plate between them
+    JOINT_FINGERS = 2  # dovetail tails on each base plate
     JOINT_ANGLE = 15.0  # finger flare, from the X axis
     BRACE_HEIGHT = 10.0
     BRACE_THICKNESS = 4.0
@@ -171,24 +171,28 @@ class SpiceRack:
     def make_base(self) -> Part:
         """At the first module. Joins the next by dropping straight down, perpendicular to the underside.
 
-        Adjacent plates meet exactly at the center of the shared upright, with tails alternating between the plates. The
-        tails, and the straight edges at the front and rear, have the same length along the seam.
+        At each seam, the left plate has the tails, and the right plate has the sockets with all the clearance.
+        The plates otherwise meet exactly.
         """
-        length = self.depth / (2 * self.JOINT_FINGERS + 1)
+        length = self.depth / (2 * self.JOINT_FINGERS + 1)  # same for tails, gaps, and front/rear edges
         flare = self.JOINT_WIDTH * tan(radians(self.JOINT_ANGLE))
-        joint = DovetailProfile(neck_width=length, tail_width=length + flare, depth=self.JOINT_WIDTH / 2)
-        tail, socket = joint.sketch(), joint.sketch(CLEARANCE.get())
-        # tails on the left and right plate of a seam at X=0
-        left_plate = [Pos(0, (2 * i + 1.5) * length) * Rot(0, 0, 90) for i in range(self.JOINT_FINGERS)]
-        right_plate = [Pos(0, (2 * i + 2.5) * length) * Rot(0, 0, -90) for i in range(self.JOINT_FINGERS - 1)]
+        joint = DovetailProfile(neck_width=length - flare, tail_width=length + flare, depth=self.JOINT_WIDTH)
+
+        # relative to a seam at X=0
+        neck = Pos(-self.JOINT_WIDTH / 2, 0)
+        tail_locations = [neck * Pos(0, (2 * i + 1.5) * length) * Rot(0, 0, 90) for i in range(self.JOINT_FINGERS)]
+        # part of the right plate that reaches between the tails
+        between_tails = neck * Pos(0, self.depth / 2) * Rectangle(
+            self.JOINT_WIDTH / 2, 2 * (self.JOINT_FINGERS - 1) * length, align=(Align.MIN, Align.CENTER)
+        )
         next_seam = Pos(self.module_pitch, 0)
 
         # oversized along Y, since it is extruded at the cant angle
         plan = Rectangle(self.module_pitch, 4 * self.depth, align=(Align.MIN, Align.CENTER))
-        plan -= [location * socket for location in left_plate]
-        plan -= [next_seam * location * socket for location in right_plate]
-        plan += [location * tail for location in right_plate]
-        plan += [next_seam * location * tail for location in left_plate]
+        plan += between_tails
+        plan -= [location * joint.socket_sketch() for location in tail_locations]
+        plan -= next_seam * between_tails
+        plan += [next_seam * location * joint.tail_sketch() for location in tail_locations]
 
         front_thickness = self.BASE_THICKNESS + self.depth * tan(radians(self.cant))
         profile = Polygon(
