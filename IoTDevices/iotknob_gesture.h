@@ -1,0 +1,84 @@
+#pragma once
+
+// Touchless tap / hold-to-dim gestures from a distance sensor, used by iotknob_led.yml.
+// Has no ESPHome dependencies so it can be tested on a computer.
+
+#include <cstdint>
+#include <optional>
+
+class HandGesture {
+ public:
+  enum class Action {
+    NONE,
+    TAP,  // hand left before hold_ms
+    DIM,  // hand held, value is its position in the gesture range, from 0 (min_distance) to 1 (max_distance)
+  };
+
+  enum class State {
+    IDLE,      // nothing nearby
+    NEAR,      // something nearby, but outside the gesture range or gestures are inhibited
+    TAP_WAIT,  // hand in range, is a tap if it leaves now
+    DIMMING,   // hand held in range
+  };
+
+  struct Result {
+    Action action;
+    float value;  // only for DIM
+    State state;
+  };
+
+  // Tuning, distances in meters
+  float off_scale_max_distance = 0.01f;  // off-scale-high range reading
+  float min_distance = 0.10f;  // closer is likely a hand on the knob
+  float max_distance = 0.20f;  // must be less than the distance to any fixed object
+  float near_distance = 0.35f;  // only for the NEAR state
+  uint32_t hold_ms = 600;
+  uint32_t inhibit_ms = 1000;
+
+  // Call when the knob is used, since the hand turning it is also seen by the sensor.
+  // Gestures are ignored until the hand has been gone for inhibit_ms.
+  void inhibit(uint32_t now) {
+    this->inhibit_end_ = now + this->inhibit_ms;
+    this->clear_();
+  }
+
+  // Call regularly with each reading, NAN if nothing is detected.
+  Result update(uint32_t now, float distance) {
+    const bool detected = distance > this->off_scale_max_distance;  // false for NAN
+    const State away_state = (detected && distance <= this->near_distance) ? State::NEAR : State::IDLE;
+
+    if (static_cast<int32_t>(this->inhibit_end_ - now) > 0) {
+      if (detected && distance <= this->max_distance) {  // latch inhibit if active
+        this->inhibit_end_ = now + this->inhibit_ms;
+      }
+      return {Action::NONE, 0, away_state};
+    }
+    this->inhibit_end_ = now;  // update to prevent inhibit_end from wrapping
+
+    if (distance >= this->min_distance && distance <= this->max_distance) {
+      if (!this->enter_start_.has_value()) {
+        this->enter_start_ = now;
+      }
+      if (now - *this->enter_start_ < this->hold_ms) {
+        return {Action::NONE, 0, State::TAP_WAIT};
+      }
+      const float position = (distance - this->min_distance) / (this->max_distance - this->min_distance);
+      return {Action::DIM, position, State::DIMMING};
+    }
+
+    // a tap if the hand left, but not if it moved closer than min_distance
+    const bool left = !detected || distance > this->max_distance;
+    const bool tapped = left && this->enter_start_.has_value() && now - *this->enter_start_ < this->hold_ms;
+    this->clear_();
+    return {tapped ? Action::TAP : Action::NONE, 0, away_state};
+  }
+
+ protected:
+  void clear_() { this->enter_start_.reset(); }
+
+  uint32_t inhibit_end_{0};              // gestures are ignored before this
+  std::optional<uint32_t> enter_start_;  // when the hand came in range, empty if not in range
+};
+
+// Defined here since ESPHome globals are declared before includes, so can't use this type
+inline HandGesture hand_gesture;

@@ -1,5 +1,4 @@
-# Common behavior for the LED strip variants (npx, ws2805), include as a package after iotknob_common.yml
-# and iotknob_ovp.yml.
+# Common behavior for the LED strip variants (npx, ws2805), include as a package after iotknob_common.yml.
 #
 # The strip is powered from the fan connector's switched power pin, with data on the fan pwm pin through the
 # 5v buffer. This requires the fan pwm FET (Q3) output to be disconnected.
@@ -8,25 +7,17 @@
 #
 # Controls:
 # - knob: turn to dim, click to toggle
-# - hand over the distance sensor: pass over to toggle, or hold then raise / lower to dim
+# - hand over the distance sensor: pass over to toggle, or hold to set brightness by height
 
 substitutions:
-  vin_min: "4.0"  # volts, strip is not powered below this
+  vin_min: "4.0"  # volts, ring status pixel is green above this, otherwise purple
   knob_step: "0.05"  # brightness per detent
-  hand_gain: "5.0"  # brightness per meter of hand movement, 5.0 is full range over 20cm
 
 esphome:
   includes:
     - iotknob_gesture.h
-  on_boot:
-    - priority: -100
-      then:
-        - component.update: ina219_sensor  # strip is not powered until there is a voltage reading
 
 globals:
-  - id: hand_start_brightness
-    type: float
-    initial_value: "0"
   - id: strip_powered
     type: bool
     initial_value: "false"
@@ -134,29 +125,17 @@ sensor:
   - platform: vl53l0x
     id: dist
     name: "Distance"
-    internal: true
+    # internal: true
     update_interval: 100ms
     long_range: false
     on_value:
       - lambda: |-
-          switch (hand_gesture.update(millis(), x)) {
-            case HandGesture::Event::TAP:
-              id(strip).toggle().perform();
-              break;
-            case HandGesture::Event::START:  // if off, dims up from zero
-              id(hand_start_brightness) =
-                  id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
-              break;
-            case HandGesture::Event::MOVE: {
-              float brightness = id(hand_start_brightness) + hand_gesture.get_offset() * ${hand_gain};
-              // only a tap turns off, so lowering the hand stops at the dimmest
-              if (id(strip).remote_values.is_on() || brightness > 0.01f) {
-                id(strip_set_brightness).execute(std::max(brightness, 0.01f));
-              }
-              break;
-            }
-            default:
-              break;
+          auto gesture = hand_gesture.update(millis(), x);  // TODO use gesture.state for user feedback
+          if (gesture.action == HandGesture::Action::TAP) {
+            id(strip).toggle().perform();
+          } else if (gesture.action == HandGesture::Action::DIM) {
+            // only a tap turns off, so the lowest position is the dimmest
+            id(strip_set_brightness).execute(std::max(gesture.value, 0.01f));
           }
 
 logger:
