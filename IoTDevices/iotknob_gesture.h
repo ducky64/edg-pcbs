@@ -14,6 +14,7 @@ class HandGesture {
     TAP,  // hand left before hold_ms
     DIM,  // hand held, value is the brightness to set, which moves toward the hand position in the gesture range,
           // from 0 (min_distance) to 1 (max_distance)
+    CANCEL,  // hand moved from the gesture range to closer than min_distance, sent once
   };
 
   enum class State {
@@ -30,10 +31,10 @@ class HandGesture {
   };
 
   // Tuning, distances in meters
-  float off_scale_max_distance = 0.01f;  // off-scale-high range reading
-  float min_distance = 0.10f;  // closer is likely a hand on the knob
-  float max_distance = 0.20f;  // must be less than the distance to any fixed object
-  float near_distance = 0.35f;  // only for the NEAR state
+  float off_scale_max_distance = 0.02f;  // off-scale-high range reading
+  float min_distance = 0.05f;  // closer is likely a hand on the knob
+  float max_distance = 0.15f;  // must be less than the distance to any fixed object
+  float near_distance = 0.30f;  // only for the NEAR state
   uint32_t hold_ms = 600;
   float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
   uint32_t inhibit_ms = 1000;
@@ -75,13 +76,18 @@ class HandGesture {
       const float max_delta = dt / (this->slew_s * 1000);
       const float delta = std::clamp(position - brightness, -max_delta, max_delta);
       return {Action::DIM, brightness + delta, State::DIMMING};
+    } else {
+      Action action = Action::NONE;
+      if (this->enter_start_.has_value()) {  // was in range until this reading
+        if (detected && distance < this->min_distance) {
+          action = Action::CANCEL;
+        } else if (now - *this->enter_start_ < this->hold_ms) {
+          action = Action::TAP;
+        }
+      }
+      this->clear_();
+      return {action, 0, away_state};
     }
-
-    // a tap if the hand left, but not if it moved closer than min_distance
-    const bool left = !detected || distance > this->max_distance;
-    const bool tapped = left && this->enter_start_.has_value() && now - *this->enter_start_ < this->hold_ms;
-    this->clear_();
-    return {tapped ? Action::TAP : Action::NONE, 0, away_state};
   }
 
   // How long after the start of this reading to start the next one, faster when something is nearby.
