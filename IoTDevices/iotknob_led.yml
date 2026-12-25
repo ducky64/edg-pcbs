@@ -10,14 +10,23 @@
 # - hand over the distance sensor: pass over to toggle, or hold to set brightness by height
 
 substitutions:
-  vin_min: "4.0"  # volts, ring status pixel is green above this, otherwise purple
+  vin_min: "4.0"  # volts, status light is green above this, otherwise purple
   knob_step: "0.05"  # brightness per detent
 
 esphome:
   includes:
     - iotknob_gesture.h
+  on_boot:
+    - priority: -100
+      then:
+        - script.execute:
+            id: dist_range
+            wait_ms: 0
 
 globals:
+  - id: dist_start_ms  # when the last distance reading was started
+    type: uint32_t
+    initial_value: "0"
   - id: strip_powered
     type: bool
     initial_value: "false"
@@ -26,6 +35,22 @@ globals:
     initial_value: "0"
 
 script:
+  - id: dist_range  # starts a distance reading after a delay, run again by each result
+    # used instead of update_interval, since a reading takes almost 50ms and overlapping ones return NAN
+    mode: restart
+    parameters:
+      wait_ms: int
+    then:
+      - delay: !lambda return wait_ms;
+      - lambda: |-
+          id(dist_start_ms) = millis();
+          if (!id(dist).is_failed()) {
+            id(dist).update();
+          }
+      - delay: 500ms  # no result, try again
+      - script.execute:
+          id: dist_range
+          wait_ms: 0
   - id: strip_set_brightness  # turns off if zero or below
     mode: restart
     parameters:
@@ -73,27 +98,32 @@ interval:
           }
 
 light:
-  - id: !extend ring
+  - id: !extend onboard_npx
     rmt_symbols: 48  # leaves enough RMT memory for the strip, the default uses all the TX channels
     setup_priority: 801  # must be before the strip (default 800) for both to fit in RMT memory
+  - id: !extend status
+    effects:
+      - addressable_lambda:
+          name: "Control"
+          update_interval: 100ms
+          lambda: |-
+              if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
+                it[0] = Color(0, 255, 0, 255);
+              } else {
+                it[0] = Color(255, 0, 255, 255);
+              }
+  - id: !extend ring
     effects:
       - addressable_lambda:
           name: "Control"
           update_interval: 100ms
           lambda: |-
               it.all() = Color(0, 0, 0, 0);
-              if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
-                it[1] = Color(0, 255, 0, 255);
-              } else {
-                it[1] = Color(255, 0, 255, 255);
-              }
-
-              uint8_t ringIndices[] = {2, 3, 4, 5, 0};
               float brightness = id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
               for (int i = 0; i < 5; i++) {
                 // first pixel is lit whenever the strip is on
                 if (brightness > 0 && (i == 0 || brightness >= (i + 0.5f) / 5)) {
-                  it[ringIndices[i]] = Color(191, 191, 0, 255);
+                  it[i] = Color(191, 191, 0, 255);
                 }
               }
 
@@ -122,12 +152,7 @@ sensor:
             id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() - ${knob_step});
           }
 
-  - platform: vl53l0x
-    id: dist
-    name: "Distance"
-    # internal: true
-    update_interval: 100ms
-    long_range: false
+  - id: !extend dist  # readings are started by dist_range
     on_value:
       - lambda: |-
           auto gesture = hand_gesture.update(millis(), x);  // TODO use gesture.state for user feedback
@@ -138,6 +163,10 @@ sensor:
             id(strip_set_brightness).execute(std::max(gesture.value, 0.01f));
           }
 
+          int32_t wait_ms = hand_gesture.get_interval(gesture.state) - (millis() - id(dist_start_ms));
+          id(dist_range).execute(std::max<int32_t>(wait_ms, 0));
+
 logger:
   logs:
     vl53l0x: INFO  # otherwise logs every reading
+    script: INFO  # otherwise logs every dist_range restart

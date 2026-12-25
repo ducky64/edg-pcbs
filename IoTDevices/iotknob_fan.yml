@@ -26,27 +26,30 @@ switch:
     name: "Fault"
 
 light:
+  - id: !extend status
+    effects:
+      - addressable_lambda:
+          name: "Control"
+          update_interval: 100ms
+          lambda: |-
+              if (id(ina219_voltage).state > id(ovp_limit).state) {
+                it[0] = Color(255, 0, 0, 255);
+              } else if (id(ina219_voltage).state > 11.0) {
+                it[0] = Color(0, 255, 0, 255);
+              } else {
+                it[0] = Color(255, 0, 255, 255);
+              }
   - id: !extend ring
     effects:
       - addressable_lambda:
           name: "Control"
           update_interval: 100ms
           lambda: |-
-              it.all() = Color(0, 0, 0, 0);
-              if (id(ina219_voltage).state > id(ovp_limit).state) {
-                it[1] = Color(255, 0, 0, 255);
-              } else if (id(ina219_voltage).state > 11.0) {
-                it[1] = Color(0, 255, 0, 255);
-              } else {
-                it[1] = Color(255, 0, 255, 255);
-              }
-
-              uint8_t ringIndices[] = {2, 3, 4, 5, 0};
               for (int i = 0; i < 5; i++) {
                 if (id(fan_ctl).state && (id(fan_ctl).speed >= ((i * 100 + 50) / 5))) {
-                  it[ringIndices[i]] = Color(191, 191, 0, 255);
+                  it[i] = Color(191, 191, 0, 255);
                 } else {
-                  it[ringIndices[i]] = Color(0, 0, 0, 0);
+                  it[i] = Color(0, 0, 0, 0);
                 }
               }
 
@@ -129,12 +132,6 @@ sensor:
         pullup: true
     name: "Tach"
     update_interval: 5s
-
-  - platform: vl53l0x
-    id: dist
-    internal: true
-    update_interval: 1s
-    long_range: false
 
 fusb302:
   id: fusb302_id

@@ -3,8 +3,8 @@
 #
 # Variants add names and behavior using !extend on the ids here, and must define:
 # - esphome: name
-# - a "Control" effect on the ring light, which is started when the ring turns on
-#   ring pixel 1 is the status pixel, 2, 3, 4, 5, 0 are the background pixels in order
+# - a "Control" effect on both the status (single pixel) and ring (5 pixels, in order) lights,
+#   which is started when they turn on
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -38,12 +38,37 @@ wifi:
 
 light:
   - platform: esp32_rmt_led_strip
-    id: ring
+    id: onboard_npx  # physical pixels, only used through the partitions below
+    internal: true
     channel_colors: GRB
     chipset: sk6812
     pin: GPIO4
     num_leds: 6
+    restore_mode: ALWAYS_OFF  # partitions have their own on / off and brightness
+  - platform: partition
+    id: status
+    name: "Status"
+    segments:
+      - id: onboard_npx
+        from: 1
+        to: 1
+    initial_state:
+      state: ON
+    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    on_turn_on:
+      - light.turn_on:
+          id: status
+          effect: "Control"
+  - platform: partition
+    id: ring
     name: "Ring"
+    segments:
+      - id: onboard_npx
+        from: 2
+        to: 5
+      - id: onboard_npx
+        from: 0
+        to: 0
     initial_state:
       state: ON
     restore_mode: RESTORE_AND_ON  # persistent brightness settings
@@ -129,6 +154,12 @@ sensor:
     id: illuminance
     name: "Illuminance"
     update_interval: 60s
+  - platform: vl53l0x
+    id: dist
+    name: "Distance"
+    internal: true
+    update_interval: never  # not ranging (laser off, except calibration at boot) unless the variant starts it
+    long_range: false
 
   - platform: wifi_signal
     id: wifi_rssi

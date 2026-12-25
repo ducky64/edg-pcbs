@@ -34,6 +34,8 @@ class HandGesture {
   float near_distance = 0.35f;  // only for the NEAR state
   uint32_t hold_ms = 600;
   uint32_t inhibit_ms = 1000;
+  uint32_t idle_interval_ms = 200;   // 5 Hz
+  uint32_t active_interval_ms = 50;  // 20 Hz
 
   // Call when the knob is used, since the hand turning it is also seen by the sensor.
   // Gestures are ignored until the hand has been gone for inhibit_ms.
@@ -71,6 +73,11 @@ class HandGesture {
     const bool tapped = left && this->enter_start_.has_value() && now - *this->enter_start_ < this->hold_ms;
     this->clear_();
     return {tapped ? Action::TAP : Action::NONE, 0, away_state};
+  }
+
+  // How long after the start of this reading to start the next one, faster when something is nearby.
+  uint32_t get_interval(State state) const {
+    return state == State::IDLE ? this->idle_interval_ms : this->active_interval_ms;
   }
 
  protected:
