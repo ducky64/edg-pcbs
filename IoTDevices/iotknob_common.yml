@@ -1,0 +1,136 @@
+# Common hardware for all iotknob variants, include as a package.
+# HDL source: PolymorphicBlocks examples/test_iot_fan.py
+#
+# Variants add names and behavior using !extend on the ids here, and must define:
+# - esphome: name
+# - a "Control" effect on the ring light, which is started when the ring turns on
+#   ring pixel 1 is the status pixel, 2, 3, 4, 5, 0 are the background pixels in order
+
+esp32:
+  board: esp32-c6-devkitc-1
+  framework:
+    type: esp-idf
+
+wifi:
+  <<: !include ../wifi_config.yaml
+
+<<: !include ../common_config.yaml
+
+# NOTE ESP32-S3 GPIOs
+# Subtract 12 from right side pinning to account for removed bottom row
+# [i2c=I2CEXT0, 
+# i2c.scl=GPIO18, 11, 
+# i2c.sda=GPIO8, 12, 
+# i2c2=I2CEXT1, 
+# i2c2.scl=GPIO7, 7, 
+# i2c2.sda=GPIO6, 6, 
+# pd_int=GPIO17, 10, 
+# spk=XTAL_32K_N, 9, 
+# drv=GPIO2, 38, 
+# tach=GPIO1, 39, 
+# pwm=XTAL_32K_P, 8, 
+# npx_en=GPIO5, 5, 
+# enc_a=MTDO, 33, 
+# enc_b=MTCK, 32, 
+# enc_sw=GPIO38, 31, 
+# extra1=MTMS, 35, 
+# npx=GPIO4, 4]
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: ring
+    channel_colors: GRB
+    chipset: sk6812
+    pin: GPIO4
+    num_leds: 6
+    name: "Ring"
+    initial_state:
+      state: ON
+    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    effects:
+      - addressable_rainbow:
+          name: Rainbow
+    on_turn_on:
+      - light.turn_on:
+          id: ring
+          effect: "Control"
+  - platform: status_led
+    name: "Dbg"
+    id: debug_led
+    internal: true
+    pin:
+      number: GPIO9
+      inverted: true
+
+output:
+  - platform: gpio
+    id: output_pwr  # high-side switch to the output connector
+    pin: GPIO3
+    inverted: false
+  - platform: gpio
+    id: output_npx_en  # 5v buffer from the pwm pin, off by default so it does not fight the fan driver
+    pin:
+      number: GPIO5
+      inverted: true  # active-low output enable
+
+i2c:
+  scl: GPIO10
+  sda: GPIO11
+  frequency: 400kHz
+  scan: false
+
+binary_sensor:
+  - platform: gpio
+    id: encoder_sw
+    internal: true
+    name: "Encoder Sw"
+    pin: 
+      number: GPIO21
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 10ms
+
+sensor:
+  - platform: rotary_encoder
+    id: encoder
+    internal: true
+    name: "Encoder"
+    resolution: 2  # so each detent generates one action
+    pin_a:
+      number: GPIO23
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    pin_b:
+      number: GPIO22
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+
+  - platform: ina219
+    id: ina219_sensor
+    shunt_resistance: 0.01 ohm
+    bus_voltage:
+      name: "Voltage"
+      id: ina219_voltage
+    current:
+      name: "Current"
+    power:
+      name: "Power"
+    max_voltage: 24.0V
+    max_current: 3.2A
+    update_interval: 5s
+  - platform: bh1750
+    id: illuminance
+    name: "Illuminance"
+    update_interval: 60s
+
+  - platform: wifi_signal
+    id: wifi_rssi
+    name: "WiFi Signal"
+    update_interval: 60s

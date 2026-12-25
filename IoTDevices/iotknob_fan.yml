@@ -1,6 +1,3 @@
-substitutions:
-  name: "KnobFan"
-
 esphome:
   name: ducky-iotknobfan
   name_add_mac_suffix: true
@@ -9,10 +6,9 @@ esphome:
     - fusb302.start_power_negotiation:
         id: fusb302_id
 
-esp32:
-  board: esp32-c6-devkitc-1
-  framework:
-    type: esp-idf
+packages:
+  common: !include iotknob_common.yml
+  ovp: !include iotknob_ovp.yml
 
 external_components:
   - source:
@@ -21,76 +17,16 @@ external_components:
       ref: 666fb739dbad7e35bb944de86bb6cbebc1b6dcfd
     components: [fusb302]
 
-wifi:
-  <<: !include ../wifi_config.yaml
-
-<<: !include ../common_config.yaml
-
-# NOTE ESP32-S3 GPIOs
-# Subtract 12 from right side pinning to account for removed bottom row
-# [i2c=I2CEXT0, 
-# i2c.scl=GPIO18, 11, 
-# i2c.sda=GPIO8, 12, 
-# i2c2=I2CEXT1, 
-# i2c2.scl=GPIO7, 7, 
-# i2c2.sda=GPIO6, 6, 
-# pd_int=GPIO17, 10, 
-# spk=XTAL_32K_N, 9, 
-# drv=GPIO2, 38, 
-# tach=GPIO1, 39, 
-# pwm=XTAL_32K_P, 8, 
-# npx_en=GPIO5, 5, 
-# enc_a=MTDO, 33, 
-# enc_b=MTCK, 32, 
-# enc_sw=GPIO38, 31, 
-# extra1=MTMS, 35, 
-# npx=GPIO4, 4]
-
-# User Calibrations
 number:
-  - platform: template
-    name: "${name} OVP"   # OVP threshold
-    id: ovp_limit
-    mode: box
-    restore_value: true
-    step: 1
-    min_value: 1
-    max_value: 20
-    initial_value: 14
-    set_action:
-      - then:
-        - lambda: id(ovp_limit).publish_state(x);
+  - id: !extend ovp_limit
+    name: "OVP"
 
 switch:
-  - platform: template
-    name: "${name} Fault"  # latching
-    id: fault
-    optimistic: true
-    on_turn_on: 
-      then:
-        - lambda: |-
-            id(output_fan_pwr).turn_off();
-            
-
-interval:
-  - interval: 100ms
-    then:
-      lambda: |-
-        if (id(fault).state) {
-          id(output_fan_pwr).turn_off();
-        }
+  - id: !extend fault
+    name: "Fault"
 
 light:
-  - platform: esp32_rmt_led_strip
-    id: ring
-    rgb_order: GRB
-    chipset: sk6812
-    pin: GPIO4
-    num_leds: 6
-    name: "${name} Neopixels"
-    initial_state:
-      state: ON
-    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+  - id: !extend ring
     effects:
       - addressable_lambda:
           name: "Control"
@@ -113,46 +49,23 @@ light:
                   it[ringIndices[i]] = Color(0, 0, 0, 0);
                 }
               }
-      - addressable_rainbow:
-          name: Rainbow
-    on_turn_on:
-      - light.turn_on:
-          id: ring
-          effect: "Control"
-  - platform: status_led
-    name: "${name} Dbg"
-    id: debug_led
-    internal: true
-    pin:
-      number: GPIO9
-      inverted: true
 
 output:
-  - platform: gpio
-    id: output_fan_pwr
-    pin: GPIO3
-    inverted: false
   - platform: ledc
     id: output_fan_ctl
     pin: GPIO0
     inverted: true
     frequency: 25 kHz
 
-i2c:
-  scl: GPIO10
-  sda: GPIO11
-  frequency: 400kHz
-  scan: false
-
 fan:
   - platform: binary
     id: fan_pwr
-    output: output_fan_pwr
-    name: "${name} Drv"
+    output: output_pwr
+    internal: true
   - platform: speed
     id: fan_ctl
     output: output_fan_ctl
-    name: "${name} Ctl"
+    name: "Fan"
     on_turn_on:
     - then:
       - fan.turn_on: fan_pwr
@@ -161,16 +74,7 @@ fan:
       - fan.turn_off: fan_pwr
       
 binary_sensor:
-  - platform: gpio
-    name: "${name} Encoder Sw"
-    pin: 
-      number: GPIO21
-      inverted: true
-      mode:
-        input: true
-        pullup: true
-    filters:
-      - delayed_on: 10ms
+  - id: !extend encoder_sw
     on_click:
     - then:
         - lambda: |-
@@ -190,21 +94,7 @@ binary_sensor:
             }
 
 sensor:
-  - platform: rotary_encoder
-    name: "${name} Encoder"
-    resolution: 2  # so each detent generates one action
-    pin_a:
-      number: GPIO23
-      inverted: true
-      mode:
-        input: true
-        pullup: true
-    pin_b:
-      number: GPIO22
-      inverted: true
-      mode:
-        input: true
-        pullup: true
+  - id: !extend encoder
     on_clockwise:
     - then:
         - lambda: |-
@@ -237,38 +127,14 @@ sensor:
       mode:
         input: true
         pullup: true
-    name: "${name} Tach"
+    name: "Tach"
     update_interval: 5s
 
-  - platform: ina219
-    shunt_resistance: 0.01 ohm
-    bus_voltage:
-      name: "${name} INA219 Voltage"
-      id: ina219_voltage
-      on_raw_value:
-        then:
-          - lambda: |-
-              if (x > id(ovp_limit).state) {
-                id(fault).publish_state(true);
-              }
-    current:
-      name: "${name} INA219 Current"
-    power:
-      name: "${name} INA219 Power"
-    max_voltage: 24.0V
-    max_current: 3.2A
-    update_interval: 5s
   - platform: vl53l0x
-    name: "${name} VL53L0x"
+    id: dist
+    internal: true
     update_interval: 1s
     long_range: false
-  - platform: bh1750
-    name: "${name} BH1750"
-    update_interval: 60s
-
-  - platform: wifi_signal
-    name: "${name} WiFi Signal"
-    update_interval: 60s
 
 fusb302:
   id: fusb302_id
