@@ -22,8 +22,10 @@ from build123d import (
     Plane,
     Polygon,
     Pos,
+    Rectangle,
     Rot,
     Trapezoid,
+    Vector,
     chamfer,
     extrude,
     mirror,
@@ -43,6 +45,8 @@ class SpiceRack:
         bay_height: from a ledge to the underside of the ledge above, including clearance
         bay_depth: from the front to the backstop, including the ledge chamfer
         cant: raises the front, with each row shifted forward to stack vertically
+        n_columns: in each base plate and brace
+        n_modules: base plates across the assembly, each with a brace per row, sharing the uprights between them
     """
 
     bay_width: float = 43.0  # exact, including any clearancing
@@ -51,16 +55,20 @@ class SpiceRack:
     cant: float = 10.0
     n_rows: int = 2
     n_columns: int = 2
+    n_modules: int = 2
 
-    UPRIGHT_THICKNESS = 8.0
+    UPRIGHT_THICKNESS = 4.0
     LEDGE_THICKNESS = 4.0
     LEDGE_PROTRUSION = 8.0  # from each side of the upright
     FRONT_CHAMFER = 1.0  # of the ledge top and bottom, and upright sides
     BACKSTOP_DEPTH = 2.0  # also the socket stop length
     BASE_THICKNESS = 4.0  # at the rear
+    JOINT_WIDTH = UPRIGHT_THICKNESS + 2 * 4.0  # overlap of adjacent base plates and braces, around the shared upright
+    JOINT_FINGERS = 2  # of the left base plate, with one less on the right plate between them
+    JOINT_ANGLE = 15.0  # finger flare, from the X axis
     BRACE_HEIGHT = 10.0
     BRACE_THICKNESS = 4.0
-    BRACE_CAP = 2.0  # closed top of the brace sockets
+    BRACE_CAP = 2.0  # closed top of the brace sockets, also the height of the stop under the brace
     # fixed across variants, so joints stay compatible
     DOVETAIL = DovetailProfile(neck_width=UPRIGHT_THICKNESS, tail_width=UPRIGHT_THICKNESS + 2.0, depth=2.0)
 
@@ -87,8 +95,8 @@ class SpiceRack:
         return self.UPRIGHT_THICKNESS + 2 * self.LEDGE_PROTRUSION
 
     @property
-    def width(self) -> float:
-        return self.n_columns * self.pitch_x + self.upright_width
+    def module_pitch(self) -> float:
+        return self.n_columns * self.pitch_x
 
     @property
     def tail_length(self) -> float:
@@ -141,51 +149,99 @@ class SpiceRack:
         upright = body + ledges + backstop
         upright -= Pos(0, 0, top) * DovetailSocket(self.DOVETAIL, self.tail_length - self.row_shift)
         upright += self.brace_joint(0) * DovetailTail(self.DOVETAIL, self.brace_tail_length)
+        # as deep as the brace, since the brace socket is open over the tail
+        upright += Pos(0, self.depth, self.brace_joint(0).position.Z) * Box(
+            self.UPRIGHT_THICKNESS, self.BRACE_THICKNESS, self.BRACE_CAP, align=(Align.CENTER, Align.MIN, Align.MAX)
+        )
         return upright
 
     def make_base(self) -> Part:
+        """At the first module. Joins the next by dropping straight down, perpendicular to the underside.
+
+        Adjacent plates meet exactly at the center of the shared upright, with tails alternating between the plates. The
+        tails, and the straight edges at the front and rear, have the same length along the seam.
+        """
+        length = self.depth / (2 * self.JOINT_FINGERS + 1)
+        flare = self.JOINT_WIDTH * tan(radians(self.JOINT_ANGLE))
+        joint = DovetailProfile(neck_width=length, tail_width=length + flare, depth=self.JOINT_WIDTH / 2)
+        tail, socket = joint.sketch(), joint.sketch(CLEARANCE.get())
+        # tails on the left and right plate of a seam at X=0
+        left_plate = [Pos(0, (2 * i + 1.5) * length) * Rot(0, 0, 90) for i in range(self.JOINT_FINGERS)]
+        right_plate = [Pos(0, (2 * i + 2.5) * length) * Rot(0, 0, -90) for i in range(self.JOINT_FINGERS - 1)]
+        next_seam = Pos(self.module_pitch, 0)
+
+        # oversized along Y, since it is extruded at the cant angle
+        plan = Rectangle(self.module_pitch, 4 * self.depth, align=(Align.MIN, Align.CENTER))
+        plan -= [location * socket for location in left_plate]
+        plan -= [next_seam * location * socket for location in right_plate]
+        plan += [location * tail for location in right_plate]
+        plan += [next_seam * location * tail for location in left_plate]
+
+        front_thickness = self.BASE_THICKNESS + self.depth * tan(radians(self.cant))
         profile = Polygon(
             (0, 0),
-            (0, -self.BASE_THICKNESS - self.depth * tan(radians(self.cant))),
+            (0, -front_thickness),
             (self.depth, -self.BASE_THICKNESS),
             (self.depth, 0),
             align=None,
         )
-        base = Pos(-self.upright_width / 2, 0, 0) * extrude(Plane.YZ * profile, self.width)
+        base = Pos(-self.JOINT_WIDTH / 2, 0, 0) * extrude(Plane.YZ * profile, self.module_pitch + self.JOINT_WIDTH)
+        up = Vector(0, 0, 1).rotate(Axis.X, self.cant)
+        base &= extrude(plan, 2 * front_thickness, dir=up, both=True)
+
         for column in range(self.n_columns + 1):
             base -= Pos(column * self.pitch_x, 0, 0) * DovetailSocket(self.DOVETAIL, self.tail_length)
         return base
 
     def make_brace(self) -> Part:
-        """At the bottom row. Drops onto the rear tails from above."""
-        bottom = self.brace_joint(0).position.Z
-        brace = Pos(-self.upright_width / 2, self.depth, bottom) * Box(
-            self.width, self.BRACE_THICKNESS, self.BRACE_HEIGHT, align=Align.MIN
+        """At the bottom row and first module. Drops onto the rear tails from above, sharing the tail at each end with
+        the next brace: the left end is on the upper half, over the right end of the previous brace."""
+        brace = Pos(-self.JOINT_WIDTH / 2, 0, 0) * Box(
+            self.module_pitch + self.JOINT_WIDTH, self.BRACE_THICKNESS, self.BRACE_HEIGHT, align=Align.MIN
         )
+
+        # space for the end of the adjacent brace, with half the clearance on each edge
+        split_box = Box(
+            self.JOINT_WIDTH + CLEARANCE.get(),
+            self.BRACE_THICKNESS + 2 * EPSILON.get(),
+            self.BRACE_HEIGHT + CLEARANCE.get(),
+        )
+        split_y = self.BRACE_THICKNESS / 2
+        split_z = self.brace_tail_length / 2
+        brace -= Pos(0, split_y, split_z - self.BRACE_HEIGHT / 2) * split_box
+        brace -= Pos(self.module_pitch, split_y, split_z + self.BRACE_HEIGHT / 2) * split_box
+
+        brace = Pos(0, self.depth, self.brace_joint(0).position.Z) * brace
         for column in range(self.n_columns + 1):
             brace -= self.brace_joint(column) * DovetailSocket(self.DOVETAIL, self.brace_tail_length)
         return brace
 
     def export_entries(self) -> list[ExportPart]:
         """All parts in the assembly, with print rotations only on the first of each."""
+        BASE_COLOR = Color(0.3, 0.3, 0.3)
         UPRIGHT_COLOR = Color(0.7, 0.7, 0.7)
         BRACE_COLOR = Color(0.9, 0.5, 0.1)
 
         upright = self.make_upright()
+        base = self.make_base()
         brace = self.make_brace()
         entries = [
-            ExportPart("spicerack_base", self.make_base(), Color(0.3, 0.3, 0.3), Rot(-self.cant, 0, 0)),
+            ExportPart("spicerack_base", base, BASE_COLOR, Rot(-self.cant, 0, 0)),
             ExportPart("spicerack_upright", upright, UPRIGHT_COLOR, Rot(90, 0, 0)),  # front on the bed
             ExportPart("spicerack_brace", brace, BRACE_COLOR, Rot(-90, 0, 0)),  # rear on the bed
         ]
         for row in range(self.n_rows):
-            for column in range(self.n_columns + 1):
+            for column in range(self.n_modules * self.n_columns + 1):
                 if (row, column) != (0, 0):
                     part = self.upright_location(row, column) * upright
                     entries.append(ExportPart(f"spicerack_upright_{row}_{column}", part, UPRIGHT_COLOR, None))
-            if row > 0:
-                part = self.upright_location(row, 0) * brace
-                entries.append(ExportPart(f"spicerack_brace_{row}", part, BRACE_COLOR, None))
+            for module in range(self.n_modules):
+                if (row, module) != (0, 0):
+                    part = self.upright_location(row, module * self.n_columns) * brace
+                    entries.append(ExportPart(f"spicerack_brace_{row}_{module}", part, BRACE_COLOR, None))
+        for module in range(1, self.n_modules):
+            part = Pos(module * self.module_pitch, 0, 0) * base
+            entries.append(ExportPart(f"spicerack_base_{module}", part, BASE_COLOR, None))
         return entries
 
 
