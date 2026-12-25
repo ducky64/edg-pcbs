@@ -68,10 +68,15 @@ output:
 
 sensor:
   - platform: adc
-    name: "${name} Vin"
+    name: "Vin"
     pin: GPIO0
     accuracy_decimals: 2
     update_interval: 5s
     attenuation: 12dB
     filters:
       - multiply: 7.8125
+
+  - platform: wifi_signal
+    id: wifi_rssi
+    name: "WiFi Signal"
+    update_interval: 60s
