@@ -70,7 +70,7 @@ class SpiceRack:
     BRACE_THICKNESS = 4.0
     BRACE_CAP = 2.0  # closed top of the brace sockets, also the height of the stop under the brace
     # fixed across variants, so joints stay compatible
-    DOVETAIL = DovetailProfile(neck_width=UPRIGHT_THICKNESS, tail_width=UPRIGHT_THICKNESS + 2.0, depth=2.0)
+    DOVETAIL = DovetailProfile(neck_width=UPRIGHT_THICKNESS, tail_width=UPRIGHT_THICKNESS + 4.0, depth=2.0)
 
     @property
     def pitch_x(self) -> float:
