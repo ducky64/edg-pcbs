@@ -17,7 +17,8 @@ from bd_util.fab import CLEARANCE, EPSILON
 
 @dataclass(frozen=True)
 class DovetailProfile:
-    """
+    """Sketches are in XY, with the neck at Y=0 and extending toward -Y.
+
     Args:
         neck_width: narrow width, at the joint surface
         tail_width: wide width, at the full depth
@@ -28,8 +29,21 @@ class DovetailProfile:
     tail_width: float
     depth: float
 
-    def sketch(self, clearance: float = 0.0) -> Sketch:
-        """In XY, with the neck at Y=0 and extending toward -Y. Clearance is per side, along X only."""
+    def tail_sketch(self) -> Sketch:
+        return self._sketch()
+
+    def socket_sketch(self, clearance: float | None = None) -> Sketch:
+        """For cutting, extending past the neck by fab.EPSILON.
+
+        Args:
+            clearance: per side, of the width. None uses fab.CLEARANCE.
+        """
+        clearance = CLEARANCE.get(clearance)
+        opening = Rectangle(self.neck_width + 2 * clearance, EPSILON.get(), align=(Align.CENTER, Align.MIN))
+        return self._sketch(clearance) + opening
+
+    def _sketch(self, clearance: float = 0.0) -> Sketch:
+        """Clearance is per side, along X only."""
         angle = degrees(atan2(self.depth, (self.tail_width - self.neck_width) / 2))
         return Trapezoid(self.tail_width + 2 * clearance, self.depth, angle, align=(Align.CENTER, Align.MAX))
 
@@ -42,7 +56,7 @@ class DovetailTail(BasePartObject):
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.ADD,
     ):
-        part = extrude(Plane.XZ * profile.sketch(), length, dir=(0, 1, 0))
+        part = extrude(Plane.XZ * profile.tail_sketch(), length, dir=(0, 1, 0))
         super().__init__(part=part, align=None, rotation=rotation, mode=mode)
 
 
@@ -63,9 +77,7 @@ class DovetailSocket(BasePartObject):
         rotation: RotationLike = (0, 0, 0),
         mode: Mode = Mode.SUBTRACT,
     ):
-        clearance = CLEARANCE.get(clearance)
         epsilon = EPSILON.get()
-        opening = Rectangle(profile.neck_width + 2 * clearance, epsilon, align=(Align.CENTER, Align.MIN))
-        socket_sketch = profile.sketch(clearance) + opening
-        hole_part = extrude(Pos(0, -epsilon, 0) * (Plane.XZ * socket_sketch), length + epsilon, dir=(0, 1, 0))
+        sketch = Pos(0, -epsilon, 0) * (Plane.XZ * profile.socket_sketch(clearance))
+        hole_part = extrude(sketch, length + epsilon, dir=(0, 1, 0))
         super().__init__(part=hole_part, align=None, rotation=rotation, mode=mode)
