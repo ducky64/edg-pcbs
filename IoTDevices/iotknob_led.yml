@@ -56,6 +56,7 @@ script:
     mode: restart
     parameters:
       brightness: float
+      transition_ms: int
     then:
       - lambda: |-
           if (brightness < 0.005f) {
@@ -63,7 +64,7 @@ script:
           } else {
             auto call = id(strip).turn_on();
             call.set_brightness(std::min(brightness, 1.0f));
-            call.set_transition_length(150);
+            call.set_transition_length(transition_ms);
             call.perform();
           }
   - id: strip_power_on
@@ -147,25 +148,27 @@ sensor:
           if (!id(strip).remote_values.is_on()) {  // first turn when off only turns on the strip
             id(strip).turn_on().perform();
           } else {
-            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() + ${knob_step});
+            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() + ${knob_step}, 150);
           }
     on_anticlockwise:
       - lambda: |-
           hand_gesture.inhibit(millis());
           if (id(strip).remote_values.is_on()) {
-            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() - ${knob_step});
+            id(strip_set_brightness).execute(id(strip).remote_values.get_brightness() - ${knob_step}, 150);
           }
 
   - id: !extend dist  # readings are started by dist_range
     on_value:
       - lambda: |-
-          auto gesture = hand_gesture.update(millis(), x);
+          // the target brightness, not including any transition in progress
+          float brightness = id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
+          auto gesture = hand_gesture.update(millis(), x, brightness);
           hand_state = gesture.state;  // shown on the status light
           if (gesture.action == HandGesture::Action::TAP) {
             id(strip).toggle().perform();
           } else if (gesture.action == HandGesture::Action::DIM) {
             // only a tap turns off, so the lowest position is the dimmest
-            id(strip_set_brightness).execute(std::max(gesture.value, 0.01f));
+            id(strip_set_brightness).execute(std::max(gesture.value, 0.01f), 0);
           }
 
           int32_t wait_ms = hand_gesture.get_interval(gesture.state) - (millis() - id(dist_start_ms));

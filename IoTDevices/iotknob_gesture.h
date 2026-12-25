@@ -3,6 +3,7 @@
 // Touchless tap / hold-to-dim gestures from a distance sensor, used by iotknob_led.yml.
 // Has no ESPHome dependencies so it can be tested on a computer.
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
@@ -11,7 +12,8 @@ class HandGesture {
   enum class Action {
     NONE,
     TAP,  // hand left before hold_ms
-    DIM,  // hand held, value is its position in the gesture range, from 0 (min_distance) to 1 (max_distance)
+    DIM,  // hand held, value is the brightness to set, which moves toward the hand position in the gesture range,
+          // from 0 (min_distance) to 1 (max_distance)
   };
 
   enum class State {
@@ -33,6 +35,7 @@ class HandGesture {
   float max_distance = 0.20f;  // must be less than the distance to any fixed object
   float near_distance = 0.35f;  // only for the NEAR state
   uint32_t hold_ms = 600;
+  float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
   uint32_t inhibit_ms = 1000;
   uint32_t idle_interval_ms = 200;   // 5 Hz
   uint32_t active_interval_ms = 50;  // 20 Hz
@@ -44,8 +47,12 @@ class HandGesture {
     this->clear_();
   }
 
-  // Call regularly with each reading, NAN if nothing is detected.
-  Result update(uint32_t now, float distance) {
+  // Call regularly with each reading, NAN if nothing is detected, and the current brightness, 0 if off.
+  Result update(uint32_t now, float distance, float brightness) {
+    // capped so a delayed reading doesn't allow a jump
+    const uint32_t dt = std::min(now - this->last_update_, 2 * this->active_interval_ms);
+    this->last_update_ = now;
+
     const bool detected = distance > this->off_scale_max_distance;  // false for NAN
     const State away_state = (detected && distance <= this->near_distance) ? State::NEAR : State::IDLE;
 
@@ -65,7 +72,9 @@ class HandGesture {
         return {Action::NONE, 0, State::TAP_WAIT};
       }
       const float position = (distance - this->min_distance) / (this->max_distance - this->min_distance);
-      return {Action::DIM, position, State::DIMMING};
+      const float max_delta = dt / (this->slew_s * 1000);
+      const float delta = std::clamp(position - brightness, -max_delta, max_delta);
+      return {Action::DIM, brightness + delta, State::DIMMING};
     }
 
     // a tap if the hand left, but not if it moved closer than min_distance
@@ -83,6 +92,7 @@ class HandGesture {
  protected:
   void clear_() { this->enter_start_.reset(); }
 
+  uint32_t last_update_{0};              // for the slew rate limit
   uint32_t inhibit_end_{0};              // gestures are ignored before this
   std::optional<uint32_t> enter_start_;  // when the hand came in range, empty if not in range
 };
