@@ -23,6 +23,7 @@ from build123d import (
     Polygon,
     Pos,
     Rectangle,
+    RegularPolygon,
     Rot,
     Trapezoid,
     Vector,
@@ -57,7 +58,7 @@ class SpiceRack:
     n_columns: int = 2
     n_modules: int = 2
 
-    UPRIGHT_THICKNESS = 4.0
+    UPRIGHT_THICKNESS = 8.0
     LEDGE_THICKNESS = 4.0
     LEDGE_PROTRUSION = 8.0  # from each side of the upright
     FRONT_CHAMFER = 1.0  # of the ledge top and bottom, and upright sides
@@ -129,6 +130,11 @@ class SpiceRack:
         )
         cut = Pos(0, 0, -self.DOVETAIL.depth - epsilon) * extrude(cut_profile, top + self.DOVETAIL.depth + 2 * epsilon)
         body -= cut + mirror(cut, Plane.YZ)
+
+        # corners toward the front and rear, so it prints without support
+        cutout_profile = RegularPolygon(self.bay_height / 2 - self.LEDGE_PROTRUSION, 6, major_radius=False)
+        cutout = extrude(Plane.YZ * cutout_profile, self.UPRIGHT_THICKNESS, both=True)
+        body -= Pos(0, self.depth / 2, self.bay_height / 2) * cutout
 
         ledge_bottom = self.bay_height
         ledges = Pos(0, 0, ledge_bottom) * Box(
