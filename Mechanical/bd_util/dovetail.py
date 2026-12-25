@@ -8,7 +8,7 @@ with the profile extending toward local -Z, sliding toward local +Y from the ope
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import atan2, degrees
+from math import atan2, degrees, radians, sin
 
 from build123d import Align, BasePartObject, Mode, Plane, Pos, Rectangle, RotationLike, Sketch, Trapezoid, extrude
 
@@ -29,6 +29,11 @@ class DovetailProfile:
     tail_width: float
     depth: float
 
+    @property
+    def _angle(self) -> float:
+        """Interior angle at the wide end of the tail."""
+        return degrees(atan2(self.depth, (self.tail_width - self.neck_width) / 2))
+
     def tail_sketch(self) -> Sketch:
         return self._sketch()
 
@@ -36,16 +41,14 @@ class DovetailProfile:
         """For cutting, extending past the neck by fab.EPSILON.
 
         Args:
-            clearance: per side, of the width. None uses fab.CLEARANCE.
+            clearance: per side, between the angled faces. None uses fab.CLEARANCE.
         """
-        clearance = CLEARANCE.get(clearance)
-        opening = Rectangle(self.neck_width + 2 * clearance, EPSILON.get(), align=(Align.CENTER, Align.MIN))
-        return self._sketch(clearance) + opening
+        extra_width = 2 * CLEARANCE.get(clearance) / sin(radians(self._angle))
+        opening = Rectangle(self.neck_width + extra_width, EPSILON.get(), align=(Align.CENTER, Align.MIN))
+        return self._sketch(extra_width) + opening
 
-    def _sketch(self, clearance: float = 0.0) -> Sketch:
-        """Clearance is per side, along X only."""
-        angle = degrees(atan2(self.depth, (self.tail_width - self.neck_width) / 2))
-        return Trapezoid(self.tail_width + 2 * clearance, self.depth, angle, align=(Align.CENTER, Align.MAX))
+    def _sketch(self, extra_width: float = 0.0) -> Sketch:
+        return Trapezoid(self.tail_width + extra_width, self.depth, self._angle, align=(Align.CENTER, Align.MAX))
 
 
 class DovetailTail(BasePartObject):
@@ -66,7 +69,7 @@ class DovetailSocket(BasePartObject):
     This adds fab.EPSILON to the cut past the joint surface and the entry.
 
     Args:
-        clearance: per side, of the width. None uses fab.CLEARANCE.
+        clearance: per side, between the angled faces. None uses fab.CLEARANCE.
     """
 
     def __init__(

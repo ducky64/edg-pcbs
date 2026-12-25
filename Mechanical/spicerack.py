@@ -37,6 +37,8 @@ from bd_util.export import ExportPart, export_parts
 from bd_util.fab import CLEARANCE, EPSILON, OVERHANG_ANGLE
 from fab import fab_config
 
+UPRIGHT_DOVETAIL_CLEARANCE = 0.1  # tighter than the general clearance, for a snug sliding fit
+
 
 @dataclass(frozen=True)
 class SpiceRack:
@@ -166,7 +168,8 @@ class SpiceRack:
         backstop = Pos(0, self.depth, 0) * extrude(Rot(0, 0, 180) * backstop_profile, ledge_bottom)
 
         upright = body + ledges + backstop
-        upright -= Pos(0, 0, top) * DovetailSocket(self.DOVETAIL, self.tail_length - self.row_shift)
+        with CLEARANCE(UPRIGHT_DOVETAIL_CLEARANCE):
+            upright -= Pos(0, 0, top) * DovetailSocket(self.DOVETAIL, self.tail_length - self.row_shift)
         upright += self.brace_joint(0) * DovetailTail(self.DOVETAIL, self.brace_tail_length)
         # as deep as the brace, since the brace socket is open over the tail
         upright += Pos(0, self.depth, self.brace_joint(0).position.Z) * Box(
@@ -214,8 +217,9 @@ class SpiceRack:
         up = Vector(0, 0, 1).rotate(Axis.X, self.cant)
         base &= extrude(plan, 2 * front_thickness, dir=up, both=True)
 
-        for column in range(self.n_columns + 1):
-            base -= Pos(column * self.pitch_x, 0, 0) * DovetailSocket(self.DOVETAIL, self.tail_length)
+        with CLEARANCE(UPRIGHT_DOVETAIL_CLEARANCE):
+            for column in range(self.n_columns + 1):
+                base -= Pos(column * self.pitch_x, 0, 0) * DovetailSocket(self.DOVETAIL, self.tail_length)
         return base
 
     def make_brace(self) -> Part:
