@@ -38,9 +38,9 @@ from bd_util.export import ExportPart, export_parts
 from bd_util.fab import CLEARANCE, EPSILON, OVERHANG_ANGLE
 from fab import fab_config
 
-UPRIGHT_DOVETAIL_CLEARANCE = 0.1  # tighter than the general clearance, for a snug sliding fit
+UPRIGHT_DOVETAIL_CLEARANCE = 0.05  # tighter than the general clearance, for a snug sliding fit
 
-VERSION = "v0.3"  # debossed on parts, update on geometry changes
+VERSION = "v0.4"  # debossed on parts, update on geometry changes
 VERSION_FONT = "singleline"  # bundled with build123d, so independent of system fonts
 VERSION_FONT_SIZE = 6.0
 VERSION_STROKE = 0.4
