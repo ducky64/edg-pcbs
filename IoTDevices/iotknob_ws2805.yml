@@ -1,0 +1,81 @@
+# Knob with a 12v WS2805 (RGB + warm / cold white) string on the fan connector
+# Requires a 12v input (barrel jack), and the fan pwm FET (Q3) output disconnected
+#
+# Prototype, using a community component which has these limitations:
+# - no current limit, the strip at full brightness must be within the supply and board (5A) ratings
+# - solid colors aren't gamma corrected, so dimming is coarse at low brightness
+# - effects are RGB only, and starting one sets the whites to zero
+
+substitutions:
+  strip_num_leds: "10"  # number of WS2805 chips, each controls 3 LEDs together
+  strip_channel_order: GRBWWCW  # differs between strips
+  vin_min: "11.0"
+
+esphome:
+  name: ducky-iotknobws2805
+  name_add_mac_suffix: true
+  includes:
+    - <driver/rmt_rx.h>
+  on_boot:
+    # RMT channels share an interrupt priority, set by the first channel. The strip only supports 1-3 and fails to
+    # start after onboard_npx, which uses the default. So set it with a temporary channel before onboard_npx (790),
+    # and remove it before the strip (780), which needs the memory.
+    - priority: 795
+      then:
+        - lambda: |-
+            rmt_rx_channel_config_t config = {};
+            config.gpio_num = GPIO_NUM_0;  // not used, the strip sets this up later
+            config.clk_src = RMT_CLK_SRC_DEFAULT;
+            config.resolution_hz = 80000000;  // same as the LED drivers
+            config.mem_block_symbols = 48;
+            config.intr_priority = 3;  // same as isr_priority on the strip
+            esp_err_t err = rmt_new_rx_channel(&config, &id(rmt_priority_channel));
+            if (err != ESP_OK) {
+              ESP_LOGE("rmt_priority", "Create failed: %s", esp_err_to_name(err));
+            }
+    - priority: 785
+      then:
+        - lambda: |-
+            if (id(rmt_priority_channel) != nullptr) {
+              esp_err_t err = rmt_del_channel(id(rmt_priority_channel));
+              if (err != ESP_OK) {
+                ESP_LOGE("rmt_priority", "Delete failed: %s", esp_err_to_name(err));
+              }
+              id(rmt_priority_channel) = nullptr;
+            }
+
+packages:
+  common: !include iotknob_common.yml
+  led: !include iotknob_led.yml
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/babeinlovexd/ESPHOME-WS2805
+      ref: 3b59c1f9f2cf3717da1d24438aaa64a75ef35412  # v0.6.12
+    components: [ws2805]
+
+globals:
+  - id: rmt_priority_channel
+    type: rmt_channel_handle_t
+    initial_value: "nullptr"
+
+light:
+  - platform: ws2805  # always uses 96 RMT symbols
+    id: strip
+    name: "Strip"
+    pin: GPIO0
+    num_leds: ${strip_num_leds}
+    channel_order: ${strip_channel_order}
+    isr_priority: 3
+    cct_transition_speed: 0s  # otherwise whites lag when dimming
+    default_transition_length: 0s  # not supported by the component
+    setup_priority: 780  # after onboard_npx (790), for both to fit in RMT memory
+    restore_mode: RESTORE_DEFAULT_OFF
+    effects:
+      - addressable_rainbow:
+          name: "Rainbow"
+      - addressable_color_wipe:
+          name: "Color Wipe"
+      - addressable_twinkle:
+          name: "Twinkle"
