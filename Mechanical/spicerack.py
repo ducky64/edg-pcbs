@@ -43,7 +43,7 @@ UPRIGHT_DOVETAIL_CLEARANCE = 0.1  # tighter than the general clearance, for a sn
 VERSION = "v0.3"  # debossed on parts, update on geometry changes
 VERSION_FONT = "singleline"  # bundled with build123d, so independent of system fonts
 VERSION_FONT_SIZE = 6.0
-VERSION_STROKE = 0.8
+VERSION_STROKE = 0.4
 VERSION_DEPTH = 0.4
 
 
@@ -71,10 +71,10 @@ class SpiceRack:
         n_modules: base plates across the assembly, each with a brace per row, sharing the uprights between them
     """
 
-    bay_width: float = 43.0  # exact, including any clearancing
-    bay_height: float = 43.0  # exact, including any clearancing
+    bay_width: float = 45.0  # exact, including any clearancing
+    bay_height: float = 45.0  # exact, including any clearancing
     bay_depth: float = 60.0
-    cant: float = 10.0
+    cant: float = 15.0
     n_rows: int = 2
     n_columns: int = 2
     n_modules: int = 2
