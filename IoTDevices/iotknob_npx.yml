@@ -22,6 +22,7 @@ light:
     pin: GPIO0
     num_leds: ${strip_num_leds}
     rmt_symbols: 96
+    setup_priority: 780  # after onboard_npx (790), for both to fit in RMT memory
     restore_mode: RESTORE_DEFAULT_OFF
     power_estimation:
       max_current_ma: ${strip_max_ma}

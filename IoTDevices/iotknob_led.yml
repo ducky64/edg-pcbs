@@ -3,14 +3,15 @@
 # The strip is powered from the fan connector's switched power pin, with data on the fan pwm pin through the
 # 5v buffer. This requires the fan pwm FET (Q3) output to be disconnected.
 #
-# Variants must define the strip as a light with id: strip, on GPIO0 and with rmt_symbols: 96 if using RMT.
+# Variants must define the strip as a light with id: strip, on GPIO0 and if using RMT, with rmt_symbols: 96
+# and setup_priority: 780, since onboard_npx (790) must be set up first for both to fit in RMT memory.
 #
 # Controls:
 # - knob: turn to dim, click to toggle
 # - hand over the distance sensor: pass over to toggle, or hold to set brightness by height
 
 substitutions:
-  vin_min: "4.0"  # volts, status light is green above this, otherwise purple
+  vin_min: "4.0"  # volts, status light is green above this, otherwise orange
   knob_step: "0.05"  # brightness per detent
 
 esphome:
@@ -100,17 +101,20 @@ interval:
 light:
   - id: !extend onboard_npx
     rmt_symbols: 48  # leaves enough RMT memory for the strip, the default uses all the TX channels
-    setup_priority: 801  # must be before the strip (default 800) for both to fit in RMT memory
   - id: !extend status
     effects:
       - addressable_lambda:
           name: "Control"
-          update_interval: 100ms
+          update_interval: 20ms  # for immediate gesture feedback
           lambda: |-
-              if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
+              if (hand_state == HandGesture::State::TAP_WAIT) {
+                it[0] = Color(0, 0, 255, 255);  // blue
+              } else if (hand_state == HandGesture::State::DIMMING) {
+                it[0] = Color(160, 0, 255, 255);  // violet
+              } else if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
                 it[0] = Color(0, 255, 0, 255);
               } else {
-                it[0] = Color(255, 0, 255, 255);
+                it[0] = Color(255, 140, 0, 255);  // orange
               }
   - id: !extend ring
     effects:
@@ -155,7 +159,8 @@ sensor:
   - id: !extend dist  # readings are started by dist_range
     on_value:
       - lambda: |-
-          auto gesture = hand_gesture.update(millis(), x);  // TODO use gesture.state for user feedback
+          auto gesture = hand_gesture.update(millis(), x);
+          hand_state = gesture.state;  // shown on the status light
           if (gesture.action == HandGesture::Action::TAP) {
             id(strip).toggle().perform();
           } else if (gesture.action == HandGesture::Action::DIM) {

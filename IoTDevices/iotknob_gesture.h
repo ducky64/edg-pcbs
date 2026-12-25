@@ -89,3 +89,4 @@ class HandGesture {
 
 // Defined here since ESPHome globals are declared before includes, so can't use this type
 inline HandGesture hand_gesture;
+inline HandGesture::State hand_state = HandGesture::State::IDLE;  // from the last reading, for user feedback

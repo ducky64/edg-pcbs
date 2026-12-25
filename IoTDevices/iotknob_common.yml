@@ -5,6 +5,7 @@
 # - esphome: name
 # - a "Control" effect on both the status (single pixel) and ring (5 pixels, in order) lights,
 #   which is started when they turn on
+# Brightness and on / off for both come from the onboard_npx light.
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -38,30 +39,48 @@ wifi:
 
 light:
   - platform: esp32_rmt_led_strip
-    id: onboard_npx  # physical pixels, only used through the partitions below
-    internal: true
+    id: onboard_npx  # sets brightness and on / off, while the status and ring segments below draw the pixels
+    name: "Ring"
     channel_colors: GRB
     chipset: sk6812
     pin: GPIO4
     num_leds: 6
-    restore_mode: ALWAYS_OFF  # partitions have their own on / off and brightness
+    setup_priority: 790  # after the segments (799), since on_state sets their brightness during setup
+    initial_state:
+      state: ON
+    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    default_transition_length: 0s
+    on_state:  # any change, including brightness and the restored state at boot
+      - lambda: |-
+          // segments draw the pixels, so stop this light from drawing over them
+          static_cast<light::AddressableLight *>(id(onboard_npx).get_output())->set_effect_active(true);
+          // segments don't use the brightness of the underlying light, so copy it
+          auto &values = id(onboard_npx).remote_values;
+          for (auto *segment : {id(status), id(ring)}) {
+            auto call = segment->make_call();
+            call.set_state(values.is_on());
+            if (values.is_on()) {
+              call.set_brightness(values.get_brightness());
+            }
+            call.set_save(false);
+            call.perform();
+          }
   - platform: partition
     id: status
-    name: "Status"
+    internal: true
     segments:
       - id: onboard_npx
         from: 1
         to: 1
-    initial_state:
-      state: ON
-    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
     on_turn_on:
       - light.turn_on:
           id: status
           effect: "Control"
   - platform: partition
     id: ring
-    name: "Ring"
+    internal: true
     segments:
       - id: onboard_npx
         from: 2
@@ -69,9 +88,8 @@ light:
       - id: onboard_npx
         from: 0
         to: 0
-    initial_state:
-      state: ON
-    restore_mode: RESTORE_AND_ON  # persistent brightness settings
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
     effects:
       - addressable_rainbow:
           name: Rainbow
