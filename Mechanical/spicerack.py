@@ -157,10 +157,7 @@ class SpiceRack:
         backstop_profile = Trapezoid(
             backstop_width, self.BACKSTOP_DEPTH, 90 - OVERHANG_ANGLE.get(), align=(Align.CENTER, Align.MIN)
         )
-        backstop_z = CLEARANCE.get()
-        backstop = Pos(0, self.depth, backstop_z) * extrude(
-            Rot(0, 0, 180) * backstop_profile, ledge_bottom - backstop_z
-        )
+        backstop = Pos(0, self.depth, 0) * extrude(Rot(0, 0, 180) * backstop_profile, ledge_bottom)
 
         upright = body + ledges + backstop
         upright -= Pos(0, 0, top) * DovetailSocket(self.DOVETAIL, self.tail_length - self.row_shift)
