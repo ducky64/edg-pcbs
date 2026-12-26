@@ -271,7 +271,16 @@ class SpiceRack:
 
         brace = Pos(0, self.depth, self.brace_joint(0).position.Z) * brace
         for column in range(self.n_columns + 1):
-            brace -= self.brace_joint(column) * DovetailSocket(self.DOVETAIL, self.brace_tail_length)
+            with CLEARANCE(UPRIGHT_DOVETAIL_CLEARANCE):
+                brace -= self.brace_joint(column) * DovetailSocket(self.DOVETAIL, self.brace_tail_length)
+
+        # on the rear face, centered in the first bay
+        version_position = (
+            self.pitch_x / 2,
+            self.depth + self.BRACE_THICKNESS,
+            self.brace_joint(0).position.Z + self.BRACE_HEIGHT / 2,
+        )
+        brace -= Plane(version_position, x_dir=(-1, 0, 0), z_dir=(0, 1, 0)) * version_cutter()
         return brace
 
     def export_entries(self) -> list[ExportPart]:
