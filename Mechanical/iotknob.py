@@ -40,6 +40,7 @@ from build123d import (
     extrude,
     insert,
     loft,
+    make_hull,
     offset,
 )
 from bd_warehouse.fastener import ClearanceHole, CounterSunkScrew, HexNut, PanHeadScrew
@@ -197,9 +198,10 @@ def make_top(light_pipe: LightPipe, power_connector: type[BasePartObject] = UsbC
     SCREW = CounterSunkScrew(size=FASTENER_SIZE, length=16, fastener_type="iso7046")  # length doesn't affect holes
     LIGHT_SENSOR_HOLE_DIAMETER = 4.0
     # clears the VL53L0X emitter (35 degree) and receiver (25 degree) cones, 1.5mm either side of the package center
-    DISTANCE_SENSOR_SLOT_LENGTH = 6.0  # Y, including rounds
-    DISTANCE_SENSOR_SLOT_WIDTH = 4.0
-    DISTANCE_SENSOR_SLOT_OFFSET = 0.4  # +Y, for the wider emitter cone and to stay clear of the screw countersink
+    DISTANCE_SENSOR_SLOT_DIAMETER = 4.0  # end rounds
+    # centers of the end rounds, Y from the package center
+    DISTANCE_SENSOR_SLOT_RECEIVER_Y = -0.6  # limited by the screw countersink
+    DISTANCE_SENSOR_SLOT_EMITTER_Y = 1.465 + 0.2 + CLEARANCE.get()
 
     interior_top = ENCLOSURE_TOP_Z - WALL_THICKNESS
 
@@ -233,8 +235,9 @@ def make_top(light_pipe: LightPipe, power_connector: type[BasePartObject] = UsbC
         with Locations(Pos(*LIGHT_SENSOR, ENCLOSURE_TOP_Z + EPSILON.get())):
             Hole(LIGHT_SENSOR_HOLE_DIAMETER / 2)
         with BuildSketch(Pos(*DISTANCE_SENSOR, ENCLOSURE_TOP_Z + EPSILON.get())):
-            with Locations((0, DISTANCE_SENSOR_SLOT_OFFSET)):
-                SlotOverall(DISTANCE_SENSOR_SLOT_LENGTH, DISTANCE_SENSOR_SLOT_WIDTH, rotation=90)
+            with Locations((0, DISTANCE_SENSOR_SLOT_RECEIVER_Y), (0, DISTANCE_SENSOR_SLOT_EMITTER_Y)):
+                Circle(DISTANCE_SENSOR_SLOT_DIAMETER / 2)
+            make_hull()
         extrude(amount=-(WALL_THICKNESS + 2 * EPSILON.get()), mode=Mode.SUBTRACT)
         cut_connectors(power_connector)
     return builder.part
