@@ -32,7 +32,8 @@ class HandGesture {
   };
 
   // Tuning, distances in meters
-  float trigger_distance = 0.10f;  // hand must be this close to start a gesture, but can then move up to max_distance
+  float trigger_distance = 0.15f;  // hand must be this close to start a gesture, but can then move up to max_distance
+  float invalid_distance = 0.03f;  // this or below this is considered off-scale high, likely from enclosure reflections
   float min_distance = 0.10f;  // ranging for zero brightness
   float max_distance = 0.20f;  // ranging for full brightness
   float near_distance = 0.25f;  // only for the NEAR state
@@ -56,7 +57,7 @@ class HandGesture {
     const uint32_t dt = std::min(now - this->last_update_, 2 * this->active_interval_ms);
     this->last_update_ = now;
 
-    if (!(distance > 0.05)) {  // also true for NAN
+    if (!(distance > this->invalid_distance)) {  // also true for NAN
       distance = std::numeric_limits<float>::infinity();
     }
 
