@@ -201,11 +201,21 @@ sensor:
           call.perform();
   - platform: vl53l0x
     id: dist
-    name: "Distance"
     internal: true
     timing_budget: 50ms
     update_interval: never  # not ranging (laser off, except calibration at boot) unless the variant starts it
     long_range: false
+    on_value:
+      - lambda: |-
+          // the component only reads the distance, but the signal rate is kept until the next reading starts
+          uint16_t signal;  // 9.7 fixed point
+          id(dist_signal).publish_state(id(dist).read_byte_16(0x14 + 6, &signal) ? signal / 128.0f : NAN);    
+  - platform: template
+    id: dist_signal
+    internal: true  # only on the web server, updates too often for Home Assistant
+    unit_of_measurement: "MCPS"
+    accuracy_decimals: 2
+    update_interval: never  # published with each distance reading
 
   - platform: wifi_signal
     id: wifi_rssi
