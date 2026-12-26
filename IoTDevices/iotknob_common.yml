@@ -103,7 +103,6 @@ light:
           id: ring
           effect: "Control"
   - platform: status_led
-    name: "Dbg"
     id: debug_led
     internal: true
     pin:

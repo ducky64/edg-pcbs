@@ -135,14 +135,19 @@ light:
     effects:
       - addressable_lambda:
           name: "Control"
-          update_interval: 100ms
+          update_interval: 50ms  # same as active distance readings
           lambda: |-
               it.all() = Color(0, 0, 0, 0);
               float brightness = id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
-              for (int i = 0; i < 5; i++) {
-                // first pixel is lit whenever the strip is on
-                if (brightness > 0 && (i == 0 || brightness >= (i + 0.5f) / 5)) {
-                  it[i] = Color(255, 255, 0, 255);
+              const int last = brightness > 0 ? bar_pixel(brightness, 5) : -1;
+              for (int i = 0; i <= last; i++) {
+                it[i] = Color(255, 255, 0, 255);
+              }
+              // cursor at the hand position, until the slew limited brightness gets to the same pixel
+              if (hand_target.has_value()) {
+                const int cursor = bar_pixel(*hand_target, 5);
+                if (cursor != last) {
+                  it[cursor] = Color(0, 255, 255, 255);  // cyan, same as the status light when dimming
                 }
               }
 
@@ -178,6 +183,10 @@ sensor:
           float brightness = id(strip).remote_values.is_on() ? id(strip).remote_values.get_brightness() : 0;
           auto gesture = hand_gesture.update(millis(), x, brightness);
           hand_state = gesture.state;  // shown on the status light
+          hand_target.reset();
+          if (gesture.action == HandGesture::Action::DIM) {
+            hand_target = gesture.target;  // shown on the ring
+          }
           if (gesture.action == HandGesture::Action::TAP) {
             id(strip).toggle().perform();
           } else if (gesture.action == HandGesture::Action::DIM) {

@@ -28,6 +28,7 @@ class HandGesture {
   struct Result {
     Action action;
     float value;  // only for DIM
+    float target;  // only for DIM, the brightness at the hand position, which value moves toward
     State state;
   };
 
@@ -62,7 +63,7 @@ class HandGesture {
     }
 
     // default result is for no gesture in progress
-    Result result{Action::NONE, 0, distance <= this->near_distance ? State::NEAR : State::IDLE};
+    Result result{Action::NONE, 0, 0, distance <= this->near_distance ? State::NEAR : State::IDLE};
 
     if (static_cast<int32_t>(this->inhibit_end_ - now) > 0) {
       if (distance <= this->max_distance) {  // latch inhibit if active
@@ -102,6 +103,7 @@ class HandGesture {
             std::clamp((distance - this->min_distance) / (this->max_distance - this->min_distance), 0.0f, 1.0f);
         const float max_delta = dt / (this->slew_s * 1000);
         result.action = Action::DIM;
+        result.target = position;
         result.value = brightness + std::clamp(position - brightness, -max_delta, max_delta);
         result.state = State::DIMMING;
       }
@@ -126,6 +128,12 @@ class HandGesture {
   std::optional<uint32_t> active_start_;   // when the gesture triggered, empty if not
 };
 
+// Index of the last lit pixel when showing a brightness as a bar. The first pixel is lit at any brightness.
+inline int bar_pixel(float brightness, int num_pixels) {
+  return std::clamp(static_cast<int>(brightness * num_pixels - 0.5f), 0, num_pixels - 1);
+}
+
 // Defined here since ESPHome globals are declared before includes, so can't use this type
 inline HandGesture hand_gesture;
 inline HandGesture::State hand_state = HandGesture::State::IDLE;  // from the last reading, for user feedback
+inline std::optional<float> hand_target;  // brightness at the hand position, empty if not dimming
