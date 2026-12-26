@@ -1,5 +1,5 @@
-# Overvoltage protection for the switched output, include as a package after iotknob_common.yml.
-# Latches a fault and holds output_pwr off when the input voltage exceeds the limit.
+# Basic overvoltage protection for the switched output, include as a package after iotknob_common.yml.
+# Latches a fault and immediately turns off output_pwr when the input voltage exceeds the limit.
 
 substitutions:
   ovp_default: "14"  # volts, override in the variant
@@ -7,7 +7,7 @@ substitutions:
 # User Calibrations
 number:
   - platform: template
-    name: "OVP"   # OVP threshold
+    name: "OVP"
     id: ovp_limit
     mode: box
     restore_value: true
@@ -21,21 +21,11 @@ number:
 
 switch:
   - platform: template
-    name: "Fault"  # latching
+    name: "Fault"
     id: fault
     optimistic: true
-    on_turn_on: 
-      then:
-        - lambda: |-
-            id(output_pwr).turn_off();
-
-interval:
-  - interval: 100ms
-    then:
-      lambda: |-
-        if (id(fault).state) {
-          id(output_pwr).turn_off();
-        }
+    on_turn_on:  # before the state is published
+      - output.turn_off: output_pwr
 
 sensor:
   - id: !extend ina219_sensor
@@ -44,5 +34,5 @@ sensor:
         then:
           - lambda: |-
               if (x > id(ovp_limit).state) {
-                id(fault).publish_state(true);
+                id(fault).turn_on();  // also turns off output_pwr
               }

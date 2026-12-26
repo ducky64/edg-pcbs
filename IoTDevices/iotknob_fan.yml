@@ -21,9 +21,10 @@ number:
   - id: !extend ovp_limit
     name: "OVP"
 
-switch:
-  - id: !extend fault
-    name: "Fault"
+script:
+  - id: update_output_pwr  # run on any change to the fan or fault
+    then:
+      - lambda: id(output_pwr).set_state(!id(fault).state && id(fan_ctl).state);
 
 light:
   - id: !extend status
@@ -61,21 +62,13 @@ output:
     frequency: 25 kHz
 
 fan:
-  - platform: binary
-    id: fan_pwr
-    output: output_pwr
-    internal: true
   - platform: speed
     id: fan_ctl
     output: output_fan_ctl
     name: "Fan"
-    on_turn_on:
-    - then:
-      - fan.turn_on: fan_pwr
-    on_turn_off:
-    - then:
-      - fan.turn_off: fan_pwr
-      
+    on_state:
+      - script.execute: update_output_pwr
+
 binary_sensor:
   - id: !extend encoder_sw
     on_click:

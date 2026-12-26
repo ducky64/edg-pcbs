@@ -125,7 +125,7 @@ light:
               if (hand_state == HandGesture::State::TAP_WINDOW) {
                 it[0] = Color(0, 0, 255, 255);  // blue
               } else if (hand_state == HandGesture::State::DIMMING) {
-                it[0] = Color(255, 0, 255, 255);  // violet
+                it[0] = Color(0, 255, 255, 255);  // cyan
               } else if (id(ina219_voltage).has_state() && id(ina219_voltage).state >= ${vin_min}) {
                 it[0] = Color(0, 255, 0, 255);
               } else {

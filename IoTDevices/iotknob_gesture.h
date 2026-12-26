@@ -37,8 +37,8 @@ class HandGesture {
   float min_distance = 0.10f;  // ranging for zero brightness
   float max_distance = 0.20f;  // ranging for full brightness
   float near_distance = 0.25f;  // only for the NEAR state
-  uint32_t trigger_ms = 500;  // time the hand must stay within trigger_distance to start a gesture
-  uint32_t tap_window_ms = 1000;  // after triggering, leaving within this is a tap, staying longer is dimming
+  uint32_t trigger_ms = 300;  // time the hand must stay within trigger_distance to start a gesture
+  uint32_t tap_window_ms = 700;  // after triggering, leaving within this is a tap, staying longer is dimming
   float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
   uint32_t inhibit_ms = 1000;
   uint32_t idle_interval_ms = 200;   // 5 Hz

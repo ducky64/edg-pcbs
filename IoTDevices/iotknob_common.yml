@@ -178,7 +178,7 @@ sensor:
         - throttle_average: 60s
     max_voltage: 24.0V
     max_current: 3.2A
-    update_interval: 5s
+    update_interval: 0.25s
   - platform: bh1750
     id: illuminance
     name: "Illuminance"
