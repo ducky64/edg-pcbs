@@ -50,12 +50,18 @@ sensor:
   - platform: bme68x_bsec2
     pressure:
       name: "Pressure"
+      filters:
+        - throttle_average: 60s  # BSEC2 samples every 3s in LP mode
     iaq:
       name: "IAQ"
+      filters:
+        - throttle_average: 60s
     iaq_accuracy:
       name: "IAQ Accuracy"
     breath_voc_equivalent:
       name: "Breath VOC"
+      filters:
+        - throttle_average: 60s
 
   - platform: pmsx003
     type: PMSX003
