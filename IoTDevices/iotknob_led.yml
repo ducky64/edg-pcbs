@@ -14,6 +14,7 @@
 substitutions:
   vin_min: "4.0"  # volts, status light is green above this, otherwise orange
   knob_step: "0.05"  # brightness per detent
+  dist_signal_limit: "2.0"  # MCPS to filter out weaker returns
 
 esphome:
   includes:
@@ -21,6 +22,18 @@ esphome:
   on_boot:
     - priority: -100
       then:
+        - lambda: |-
+            // used instead of signal_rate_limit, which the vl53l0x component overwrites later in its setup
+            const uint8_t REG_SIGNAL_LIMIT = 0x44;  // 9.7 fixed point
+            uint16_t before = 0, after = 0;
+            bool ok = !id(dist).is_failed() && id(dist).read_byte_16(REG_SIGNAL_LIMIT, &before) &&
+                id(dist).write_byte_16(REG_SIGNAL_LIMIT, static_cast<uint16_t>(${dist_signal_limit} * 128.0f)) &&
+                id(dist).read_byte_16(REG_SIGNAL_LIMIT, &after);
+            if (ok) {
+              ESP_LOGI("dist", "signal limit changed from %.2f to %.2f MCPS", before / 128.0f, after / 128.0f);
+            } else {
+              ESP_LOGE("dist", "failed to set signal limit");
+            }
         - script.execute:
             id: dist_range
             wait_ms: 0
@@ -160,7 +173,6 @@ sensor:
 
   - id: !extend dist  # readings are started by dist_range
     # internal: false  # for debugging / instrumentation
-    signal_rate_limit: 511.0
     on_value:
       - lambda: |-
           // the target brightness, not including any transition in progress
