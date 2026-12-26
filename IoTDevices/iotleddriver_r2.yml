@@ -79,6 +79,7 @@ sensor:
     attenuation: 12dB
     filters:
       - multiply: 7.8125
+      - throttle_average: 60s
 
   - platform: wifi_signal
     id: wifi_rssi

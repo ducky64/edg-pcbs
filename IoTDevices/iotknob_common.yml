@@ -166,6 +166,8 @@ sensor:
     bus_voltage:
       name: "Voltage"
       id: ina219_voltage
+      filters:
+        - throttle_average: 60s
     current:
       name: "Current"
       filters:
