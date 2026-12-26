@@ -2,7 +2,7 @@ esphome:
   name: ducky-iotknobfan
   name_add_mac_suffix: true
   on_boot:
-    - delay: 1 s  # required otherwise it boot loops
+    - delay: 0.1 s
     - fusb302.start_power_negotiation:
         id: fusb302_id
 
