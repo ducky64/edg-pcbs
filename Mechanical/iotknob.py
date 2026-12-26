@@ -17,6 +17,7 @@ from build123d import (
     BasePartObject,
     Box,
     BuildPart,
+    BuildSketch,
     CenterArc,
     Circle,
     Color,
@@ -24,6 +25,7 @@ from build123d import (
     Hole,
     Location,
     Locations,
+    Mode,
     Part,
     Plane,
     PolarLocations,
@@ -69,7 +71,8 @@ MOUNT_HOLES = [
 POWER_X = 0.0  # USB or barrel jack, on -Y edge
 FAN_HEADER_X = 0.0  # on +Y edge
 QWIIC_Y = -17  # on +/-X edge
-OPTICAL_SENSOR_HOLES = [(-8, -27), (8, -27)]
+DISTANCE_SENSOR = (-8.0, -27.0)  # VL53L0X package center, emitter toward +Y and receiver toward -Y
+LIGHT_SENSOR = (8.0, -27.0)
 KNOB_Y = -7.0  # encoder shaft
 LED_COUNT = 6  # around the knob
 LED_RADIUS = 8.0  # placement around knob center
@@ -192,7 +195,11 @@ def make_bottom() -> Part:
 def make_top(light_pipe: LightPipe, power_connector: type[BasePartObject] = UsbCReceptacleHole) -> Part:
     """With Pj_036Ah, the jack body is taller than the enclosure, so it opens a window in the top surface."""
     SCREW = CounterSunkScrew(size=FASTENER_SIZE, length=16, fastener_type="iso7046")  # length doesn't affect holes
-    OPTICAL_HOLE_DIAMETER = 4.0
+    LIGHT_SENSOR_HOLE_DIAMETER = 4.0
+    # clears the VL53L0X emitter (35 degree) and receiver (25 degree) cones, 1.5mm either side of the package center
+    DISTANCE_SENSOR_SLOT_LENGTH = 6.0  # Y, including rounds
+    DISTANCE_SENSOR_SLOT_WIDTH = 4.0
+    DISTANCE_SENSOR_SLOT_OFFSET = 0.4  # +Y, for the wider emitter cone and to stay clear of the screw countersink
 
     interior_top = ENCLOSURE_TOP_Z - WALL_THICKNESS
 
@@ -223,9 +230,12 @@ def make_top(light_pipe: LightPipe, power_connector: type[BasePartObject] = UsbC
             ClearanceHole(SCREW, fit=FASTENER_FIT.get(), counter_sunk=True)
         with Locations(*led_locations()):
             LightPipeHole(light_pipe)
-        for x, y in OPTICAL_SENSOR_HOLES:
-            with Locations(Pos(x, y, ENCLOSURE_TOP_Z + EPSILON.get())):
-                Hole(OPTICAL_HOLE_DIAMETER / 2)
+        with Locations(Pos(*LIGHT_SENSOR, ENCLOSURE_TOP_Z + EPSILON.get())):
+            Hole(LIGHT_SENSOR_HOLE_DIAMETER / 2)
+        with BuildSketch(Pos(*DISTANCE_SENSOR, ENCLOSURE_TOP_Z + EPSILON.get())):
+            with Locations((0, DISTANCE_SENSOR_SLOT_OFFSET)):
+                SlotOverall(DISTANCE_SENSOR_SLOT_LENGTH, DISTANCE_SENSOR_SLOT_WIDTH, rotation=90)
+        extrude(amount=-(WALL_THICKNESS + 2 * EPSILON.get()), mode=Mode.SUBTRACT)
         cut_connectors(power_connector)
     return builder.part
 
