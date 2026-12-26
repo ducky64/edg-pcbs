@@ -14,7 +14,7 @@
 substitutions:
   vin_min: "4.0"  # volts, status light is green above this, otherwise orange
   knob_step: "0.05"  # brightness per detent
-  dist_signal_limit: "2.0"  # MCPS to filter out weaker returns
+  dist_signal_limit: "1.0"  # MCPS to filter out weaker returns
 
 esphome:
   includes:

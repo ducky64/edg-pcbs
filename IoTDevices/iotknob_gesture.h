@@ -33,10 +33,10 @@ class HandGesture {
 
   // Tuning, distances in meters
   float trigger_distance = 0.15f;  // hand must be this close to start a gesture, but can then move up to max_distance
-  float invalid_distance = 0.03f;  // this or below this is considered off-scale high, likely from enclosure reflections
+  float invalid_distance = 0.02f;  // this or below this is considered off-scale high, likely from enclosure reflections
   float min_distance = 0.10f;  // ranging for zero brightness
   float max_distance = 0.20f;  // ranging for full brightness
-  float near_distance = 0.25f;  // only for the NEAR state
+  float near_distance = 0.25f;  // for faster ranging, also upper limit to stay in dimming
   uint32_t trigger_ms = 300;  // time the hand must stay within trigger_distance to start a gesture
   uint32_t tap_window_ms = 700;  // after triggering, leaving within this is a tap, staying longer is dimming
   float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
@@ -95,7 +95,7 @@ class HandGesture {
         result.state = State::TAP_WINDOW;
       }
     } else {  // dimming
-      if (distance > this->max_distance) {
+      if (distance > this->near_distance) {
         this->clear_();
       } else {
         const float position =
