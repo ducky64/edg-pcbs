@@ -1,6 +1,7 @@
-# WebServer component, displays some information
+# WebServer component, shows more internal information than sent to HA
 web_server:
     port: 80
+    include_internal: true
 
 # HASS API
 api:

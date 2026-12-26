@@ -67,3 +67,7 @@ sensor:
     pm_10_0:
       name: "PM <10.0µm"
     update_interval: 10 min  # lower sample rate to reduce fan wear
+
+bluetooth_proxy:
+
+esp32_ble_tracker:
