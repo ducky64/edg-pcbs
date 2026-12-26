@@ -8,7 +8,8 @@
 #
 # Controls:
 # - knob: turn to dim, click to toggle
-# - hand over the distance sensor: pass over to toggle, or hold to set brightness by height
+# - hand close over the distance sensor: hold until the status light is blue, then remove to toggle,
+#   or keep holding to set brightness by height
 
 substitutions:
   vin_min: "4.0"  # volts, status light is green above this, otherwise orange
@@ -108,7 +109,7 @@ light:
           name: "Control"
           update_interval: 20ms  # for immediate gesture feedback
           lambda: |-
-              if (hand_state == HandGesture::State::TAP_WAIT) {
+              if (hand_state == HandGesture::State::TAP_WINDOW) {
                 it[0] = Color(0, 0, 255, 255);  // blue
               } else if (hand_state == HandGesture::State::DIMMING) {
                 it[0] = Color(255, 0, 255, 255);  // violet
@@ -171,8 +172,6 @@ sensor:
             ESP_LOGD("gesture", "DIM(%.2f), %.3f m", gesture.value, x);
             // only a tap turns off, so the lowest position is the dimmest
             id(strip_set_brightness).execute(std::max(gesture.value, 0.01f), 0);
-          } else if (gesture.action == HandGesture::Action::CANCEL) {
-            ESP_LOGD("gesture", "CANCEL");
           }
 
           int32_t wait_ms = hand_gesture.get_interval(gesture.state) - (millis() - id(dist_start_ms));

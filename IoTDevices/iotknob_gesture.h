@@ -5,23 +5,24 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 class HandGesture {
  public:
   enum class Action {
     NONE,
-    TAP,  // hand left before hold_ms
-    DIM,  // hand held, value is the brightness to set, which moves toward the hand position in the gesture range,
-          // from 0 (min_distance) to 1 (max_distance)
-    CANCEL,  // hand moved from the gesture range to closer than min_distance, sent once
+    TAP,  // hand triggered, then left within tap_window_ms
+    DIM,  // hand held, value is the brightness to set, which moves toward the hand position, from 0 (min_distance
+          // or closer) to 1 (max_distance)
   };
 
   enum class State {
-    IDLE,      // nothing nearby
-    NEAR,      // something nearby, but outside the gesture range or gestures are inhibited
-    TAP_WAIT,  // hand in range, is a tap if it leaves now
-    DIMMING,   // hand held in range
+    IDLE,          // nothing nearby
+    NEAR,          // idle or inhibited, but something is nearby
+    TRIGGER_WAIT,  // hand within trigger_distance, but not yet for trigger_ms
+    TAP_WINDOW,    // hand triggered, is a tap if it leaves now
+    DIMMING,       // hand held past tap_window_ms
   };
 
   struct Result {
@@ -31,11 +32,12 @@ class HandGesture {
   };
 
   // Tuning, distances in meters
-  float off_scale_max_distance = 0.02f;  // off-scale-high range reading
-  float min_distance = 0.05f;  // closer is likely a hand on the knob
-  float max_distance = 0.15f;  // must be less than the distance to any fixed object
+  float trigger_distance = 0.15f;  // hand must be this close to start a gesture, but can then move up to max_distance
+  float min_distance = 0.10f;  // ranging for zero brightness
+  float max_distance = 0.20f;  // ranging for full brightness
   float near_distance = 0.30f;  // only for the NEAR state
-  uint32_t hold_ms = 600;
+  uint32_t trigger_ms = 250;  // time the hand must stay within trigger_distance to start a gesture
+  uint32_t tap_window_ms = 750;  // after triggering, leaving within this is a tap, staying longer is dimming
   float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
   uint32_t inhibit_ms = 1000;
   uint32_t idle_interval_ms = 200;   // 5 Hz
@@ -48,46 +50,62 @@ class HandGesture {
     this->clear_();
   }
 
-  // Call regularly with each reading, NAN if nothing is detected, and the current brightness, 0 if off.
+  // Call regularly with each reading, zero or NAN if nothing is detected, and the current brightness, 0 if off.
   Result update(uint32_t now, float distance, float brightness) {
     // capped so a delayed reading doesn't allow a jump
     const uint32_t dt = std::min(now - this->last_update_, 2 * this->active_interval_ms);
     this->last_update_ = now;
 
-    const bool detected = distance > this->off_scale_max_distance;  // false for NAN
-    const State away_state = (detected && distance <= this->near_distance) ? State::NEAR : State::IDLE;
+    if (!(distance > 0.05)) {  // also true for NAN
+      distance = std::numeric_limits<float>::infinity();
+    }
+
+    // default result is for no gesture in progress
+    Result result{Action::NONE, 0, distance <= this->near_distance ? State::NEAR : State::IDLE};
 
     if (static_cast<int32_t>(this->inhibit_end_ - now) > 0) {
-      if (detected && distance <= this->max_distance) {  // latch inhibit if active
+      if (distance <= this->max_distance) {  // latch inhibit if active
         this->inhibit_end_ = now + this->inhibit_ms;
       }
-      return {Action::NONE, 0, away_state};
+      this->clear_();
+      return result;
     }
     this->inhibit_end_ = now;  // update to prevent inhibit_end from wrapping
 
-    if (distance >= this->min_distance && distance <= this->max_distance) {
-      if (!this->enter_start_.has_value()) {
-        this->enter_start_ = now;
+    if (!this->trigger_start_.has_value()) {  // idle
+      if (distance <= this->trigger_distance) {
+        this->trigger_start_ = now;
+        result.state = State::TRIGGER_WAIT;
       }
-      if (now - *this->enter_start_ < this->hold_ms) {
-        return {Action::NONE, 0, State::TAP_WAIT};
+    } else if (!this->active_start_.has_value()) {  // trigger wait
+      if (distance > this->trigger_distance) {
+        this->clear_();
+      } else if (now - *this->trigger_start_ < this->trigger_ms) {
+        result.state = State::TRIGGER_WAIT;
+      } else {
+        this->active_start_ = now;
+        result.state = State::TAP_WINDOW;
       }
-      const float position = (distance - this->min_distance) / (this->max_distance - this->min_distance);
-      const float max_delta = dt / (this->slew_s * 1000);
-      const float delta = std::clamp(position - brightness, -max_delta, max_delta);
-      return {Action::DIM, brightness + delta, State::DIMMING};
-    } else {
-      Action action = Action::NONE;
-      if (this->enter_start_.has_value()) {  // was in range until this reading
-        if (detected && distance < this->min_distance) {
-          action = Action::CANCEL;
-        } else if (now - *this->enter_start_ < this->hold_ms) {
-          action = Action::TAP;
-        }
+    } else if (now - *this->active_start_ < this->tap_window_ms) {  // tap window
+      if (distance > this->trigger_distance) {
+        this->clear_();
+        result.action = Action::TAP;
+      } else {
+        result.state = State::TAP_WINDOW;
       }
-      this->clear_();
-      return {action, 0, away_state};
+    } else {  // dimming
+      if (distance > this->max_distance) {
+        this->clear_();
+      } else {
+        const float position =
+            std::clamp((distance - this->min_distance) / (this->max_distance - this->min_distance), 0.0f, 1.0f);
+        const float max_delta = dt / (this->slew_s * 1000);
+        result.action = Action::DIM;
+        result.value = brightness + std::clamp(position - brightness, -max_delta, max_delta);
+        result.state = State::DIMMING;
+      }
     }
+    return result;
   }
 
   // How long after the start of this reading to start the next one, faster when something is nearby.
@@ -96,11 +114,15 @@ class HandGesture {
   }
 
  protected:
-  void clear_() { this->enter_start_.reset(); }
+  void clear_() {
+    this->trigger_start_.reset();
+    this->active_start_.reset();
+  }
 
-  uint32_t last_update_{0};              // for the slew rate limit
-  uint32_t inhibit_end_{0};              // gestures are ignored before this
-  std::optional<uint32_t> enter_start_;  // when the hand came in range, empty if not in range
+  uint32_t last_update_{0};                // for the slew rate limit
+  uint32_t inhibit_end_{0};                // gestures are ignored before this
+  std::optional<uint32_t> trigger_start_;  // when the hand came within trigger_distance, empty if not
+  std::optional<uint32_t> active_start_;   // when the gesture triggered, empty if not
 };
 
 // Defined here since ESPHome globals are declared before includes, so can't use this type

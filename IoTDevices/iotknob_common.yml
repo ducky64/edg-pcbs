@@ -45,7 +45,7 @@ wifi:
 light:
   - platform: esp32_rmt_led_strip
     id: onboard_npx  # sets brightness and on / off, while the status and ring segments below draw the pixels
-    name: "Ring"
+    internal: true
     channel_colors: GRB
     chipset: sk6812
     pin: GPIO4
