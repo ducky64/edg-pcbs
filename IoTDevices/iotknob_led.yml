@@ -159,6 +159,8 @@ sensor:
           }
 
   - id: !extend dist  # readings are started by dist_range
+    # internal: false  # for debugging / instrumentation
+    signal_rate_limit: 511.0
     on_value:
       - lambda: |-
           // the target brightness, not including any transition in progress
@@ -166,10 +168,8 @@ sensor:
           auto gesture = hand_gesture.update(millis(), x, brightness);
           hand_state = gesture.state;  // shown on the status light
           if (gesture.action == HandGesture::Action::TAP) {
-            ESP_LOGD("gesture", "TAP");
             id(strip).toggle().perform();
           } else if (gesture.action == HandGesture::Action::DIM) {
-            ESP_LOGD("gesture", "DIM(%.2f), %.3f m", gesture.value, x);
             // only a tap turns off, so the lowest position is the dimmest
             id(strip_set_brightness).execute(std::max(gesture.value, 0.01f), 0);
           }

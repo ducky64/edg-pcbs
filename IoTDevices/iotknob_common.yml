@@ -197,6 +197,7 @@ sensor:
     id: dist
     name: "Distance"
     internal: true
+    timing_budget: 50ms
     update_interval: never  # not ranging (laser off, except calibration at boot) unless the variant starts it
     long_range: false
 
