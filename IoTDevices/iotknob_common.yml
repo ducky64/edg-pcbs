@@ -11,7 +11,8 @@
 substitutions:
   ring_full_lux: "500"  # illuminance at which the ring is at full brightness
   ring_min_brightness: "0.16"  # below 0.16, pixels are at their lowest level
-
+  knob_step: "0.05"  # brightness per detent
+  
 esp32:
   board: esp32-c6-devkitc-1
   framework:

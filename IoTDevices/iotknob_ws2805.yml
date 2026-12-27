@@ -45,7 +45,6 @@ esphome:
             }
 
 packages:
-  common: !include iotknob_common.yml
   led: !include iotknob_led.yml
 
 wifi:

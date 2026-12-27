@@ -13,7 +13,6 @@
 
 substitutions:
   vin_min: "4.0"  # volts, status light is green above this, otherwise orange
-  knob_step: "0.05"  # brightness per detent
   dist_signal_limit: "1.0"  # MCPS to filter out weaker returns
 
 esphome:
@@ -37,6 +36,9 @@ esphome:
         - script.execute:
             id: dist_range
             wait_ms: 0
+
+packages:
+  common: !include iotknob_common.yml
 
 globals:
   - id: dist_start_ms  # when the last distance reading was started

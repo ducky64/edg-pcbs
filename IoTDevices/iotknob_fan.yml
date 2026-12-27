@@ -98,7 +98,7 @@ sensor:
             for (auto ctl: ctl_channels) {
               auto call = ctl->turn_on();
               if (ctl->state != false) {  // first turn when off only turns on the fan
-                call.set_speed(ctl->speed + 1);
+                call.set_speed(ctl->speed + (int)(${knob_step} * 100));
               }
               call.perform();
             }
@@ -112,7 +112,7 @@ sensor:
                 call.perform();
               } else {
                 auto call = ctl->turn_on();
-                call.set_speed(ctl->speed - 1);
+                call.set_speed(ctl->speed - (int)(${knob_step} * 100));
                 call.perform();
               }
             }

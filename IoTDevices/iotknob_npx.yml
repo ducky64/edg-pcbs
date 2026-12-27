@@ -10,7 +10,6 @@ esphome:
   name_add_mac_suffix: true
 
 packages:
-  common: !include iotknob_common.yml
   led: !include iotknob_led.yml
 
 wifi:
