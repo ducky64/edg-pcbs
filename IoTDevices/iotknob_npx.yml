@@ -36,3 +36,4 @@ light:
           name: "Color Wipe"
       - addressable_twinkle:
           name: "Twinkle"
+          twinkle_probability: 0.20
