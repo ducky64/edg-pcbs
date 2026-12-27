@@ -27,7 +27,7 @@ Unit testing follows these guidelines:
   - Mating parts do not overlap and are properly offset according to clearance parameters
   - Generators clear some reference geometry
 - Parametric sweeps: test generation on common parameter ranges
-  - Screws: including M2.5, M3, M10
+  - Screws: M3, M10
   - If inexpensive, functional behavior testing is parametrically swept
   - At minimum, this checks resulting geometry for validity
 - Assertions and validations are generally not tested
