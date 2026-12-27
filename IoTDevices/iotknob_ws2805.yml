@@ -48,6 +48,9 @@ packages:
   common: !include iotknob_common.yml
   led: !include iotknob_led.yml
 
+wifi:
+  power_save_mode: none
+
 external_components:
   - source:
       type: git
