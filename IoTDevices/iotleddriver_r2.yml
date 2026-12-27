@@ -3,11 +3,11 @@ esphome:
   name_add_mac_suffix: true
   on_boot:
     - light.turn_on:  # set default brightness
-        id: light_white
+        id: light_rgbw
         brightness: 70%
         transition_length: 0s
     - light.turn_off:  # but don't turn on
-        id: light_white
+        id: light_rgbw
         transition_length: 0s
 
 esp32:
@@ -24,24 +24,14 @@ light:
     internal: true
     pin:
       number: GPIO9
-      inverted: true
 
-  - platform: monochromatic
-    id: light_white
-    name: "White"
-    output: output_white
-    effects:
-      - flicker:
-          name: Flicker
-          alpha: 95%
-          intensity: 2%
-        
-  - platform: rgb
-    id: light_rgb
-    name: "RGB"
+  - platform: rgbw
+    id: light_rgbw
+    name: "Light"
     red: output_red
     green: output_green
     blue: output_blue
+    white: output_white
     effects:
       - flicker:
           name: Flicker
