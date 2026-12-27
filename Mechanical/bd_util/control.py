@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from build123d import Align, BasePartObject, Box, Mode, Pos, Rectangle, RotationLike, extrude
 
-from bd_util._common import hole_depth
-from bd_util.fab import CLEARANCE, PRESS_FIT_CLEARANCE
+from ._common import hole_depth
+from .fab import CLEARANCE, PRESS_FIT_CLEARANCE
 
 
 class MxKeyswitchHole(BasePartObject):

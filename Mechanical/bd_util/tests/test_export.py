@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from build123d import Box, Color, Pos, Rot, import_step
 
-from bd_util.export import ExportPart, export_parts
+from ..export import ExportPart, export_parts
 
 
 class ExportPartsTest(unittest.TestCase):

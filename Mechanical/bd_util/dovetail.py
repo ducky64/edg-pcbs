@@ -12,7 +12,7 @@ from math import atan2, degrees, radians, sin
 
 from build123d import Align, BasePartObject, Mode, Plane, Pos, Rectangle, RotationLike, Sketch, Trapezoid, extrude
 
-from bd_util.fab import CLEARANCE, EPSILON
+from .fab import CLEARANCE, EPSILON
 
 
 @dataclass(frozen=True)

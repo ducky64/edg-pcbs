@@ -26,7 +26,7 @@ from build123d import (
     offset,
 )
 
-from bd_util.fab import CLEARANCE, EPSILON
+from .fab import CLEARANCE, EPSILON
 
 _BASE_ALIGN = (Align.CENTER, Align.CENTER, Align.MIN)
 
@@ -301,10 +301,6 @@ class LightPipe(BasePartObject):
             fused -= voids
         return Part(fused.clean().wrapped)  # disjoint fuses return a Compound
 
-    def cutout_profile(self, clearance: float = 0.0) -> Sketch:
-        """Top profile grown by clearance per side, rounding convex corners."""
-        return offset(self.top_profile, clearance)
-
 
 class LightPipeHole(BasePartObject):
     """Enclosure wall pocket for a LightPipe, sharing its board origin, from the wall inner surface to the pipe top.
@@ -323,7 +319,9 @@ class LightPipeHole(BasePartObject):
         mode: Mode = Mode.SUBTRACT,
     ):
         epsilon = EPSILON.get()
-        profile = Pos(0, 0, light_pipe.loft_height - epsilon) * light_pipe.cutout_profile(CLEARANCE.get(clearance))
+        # rounds convex corners, for a uniform clearance
+        profile = offset(light_pipe.top_profile, CLEARANCE.get(clearance))
+        profile = Pos(0, 0, light_pipe.loft_height - epsilon) * profile
         hole_part = extrude(profile, light_pipe.wall_thickness + 2 * epsilon)
 
         super().__init__(

@@ -1,7 +1,8 @@
 import unittest
 
-from bd_util.fab import CLEARANCE, OVERHANG_ANGLE, FabVar
 from fab import fab_config
+
+from ..fab import CLEARANCE, OVERHANG_ANGLE, FabVar
 
 
 class FabVarTest(unittest.TestCase):

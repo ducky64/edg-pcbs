@@ -32,8 +32,8 @@ from build123d import (
 )
 from bd_warehouse.fastener import ClearanceHole, Nut, Screw
 
-from bd_util._common import hole_depth
-from bd_util.fab import EPSILON, FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, Fit
+from ._common import hole_depth, object_locations
+from .fab import EPSILON, FASTENER_FIT, LAYER_HEIGHT, OVERHANG_ANGLE, PRESS_FIT_CLEARANCE, Fit
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,8 @@ class PrintabilityBridge:
          leaving a rectangular outline of the hole open
       3. a taper at overhang_angle shrinking the rectangle until it is within the hole
 
+    Fabrication variables are read when the hole is constructed, not when this is.
+
     Args:
         layer_height: of steps 1 and 2, which should match the print layers. None uses fab.LAYER_HEIGHT.
         angle: default strip direction from local +X, counterclockwise. This default runs flat-to-flat on bd_warehouse
@@ -55,10 +57,6 @@ class PrintabilityBridge:
     layer_height: float | None = None
     angle: float = 90.0
     overhang_angle: float | None = None
-
-    def __post_init__(self):
-        object.__setattr__(self, "layer_height", LAYER_HEIGHT.get(self.layer_height))
-        object.__setattr__(self, "overhang_angle", OVERHANG_ANGLE.get(self.overhang_angle))
 
     def _plans(self, pocket_plan: Sketch, hole_plan: Sketch, angle: float) -> tuple[Sketch, Sketch]:
         """Returns the strip, as wide as the hole and spanning the pocket, and the bounding rectangle of the hole. Both
@@ -89,6 +87,8 @@ class PrintabilityBridge:
             angle: strip direction from local +X, counterclockwise. None uses self.angle.
             max_depth: from the hole surface (like pocket_depth), cutting off anything deeper. None is unlimited.
         """
+        layer_height = LAYER_HEIGHT.get(self.layer_height)
+        overhang_angle = OVERHANG_ANGLE.get(self.overhang_angle)
         if max_depth is not None and not max_depth > pocket_depth:
             raise ValueError(f"max_depth {max_depth:.3f} must exceed the pocket depth {pocket_depth:.3f}")
         if any(face.inner_wires() for face in hole_plan.faces()):
@@ -99,17 +99,15 @@ class PrintabilityBridge:
 
         # stop just short of closing to a line, which is degenerate
         width = min(edge.length for edge in rectangle.edges())
-        taper_height = (width - EPSILON.get()) / 2 / tan(radians(self.overhang_angle))
+        taper_height = (width - EPSILON.get()) / 2 / tan(radians(overhang_angle))
         if taper_height <= 0:
             raise ValueError(f"hole_plan width {width:.3f} is too small to taper")
 
         down = (0, 0, -1)
-        bridge = extrude(strip, self.layer_height, dir=down)
-        bridge += Pos(0, 0, -self.layer_height) * extrude(rectangle, self.layer_height, dir=down)
-        bridge += Pos(0, 0, -2 * self.layer_height) * extrude(
-            rectangle, taper_height, dir=down, taper=self.overhang_angle
-        )
-        height = 2 * self.layer_height + taper_height
+        bridge = extrude(strip, layer_height, dir=down)
+        bridge += Pos(0, 0, -layer_height) * extrude(rectangle, layer_height, dir=down)
+        bridge += Pos(0, 0, -2 * layer_height) * extrude(rectangle, taper_height, dir=down, taper=overhang_angle)
+        height = 2 * layer_height + taper_height
         if max_depth is not None:
             height = min(height, max_depth - pocket_depth)
         bridge &= extrude(pocket_plan, height, dir=down)
@@ -121,6 +119,10 @@ class CaptiveNutHole(BasePartObject):
 
     Unlike that option, the pocket is the nut plan (rather than a filleted rectangle) and as deep as the nut,
     retaining it flush.
+
+    In BuildPart, this adds the seated nut locations to fastener.hole_locations, as in bd_warehouse, but also including
+    rotation so the nut lines up with the pocket. As in bd_warehouse, these don't include any workplane given to
+    BuildPart itself.
 
     Args:
         fit: of the shank clearance hole and any sacrificial bridge strip
@@ -168,11 +170,16 @@ class CaptiveNutHole(BasePartObject):
             rotation=rotation,
             mode=mode,
         )
+        fastener.hole_locations.extend(
+            location * Pos(0, 0, -self.pocket_depth) for location in object_locations(rotation)
+        )
 
 
 class KeyholeHole(BasePartObject):
     """Hangs a part on protruding screws: the head passes through a hole at the origin, then the shank slides along a
     narrower slot, ending just clear of the head hole so the head bears on the slot edges.
+
+    This doesn't add to fastener.hole_locations, since the screw can be in the head hole or at the end of any slot.
 
     Args:
         angles: slot directions from local +X, counterclockwise

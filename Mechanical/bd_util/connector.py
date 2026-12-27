@@ -27,8 +27,8 @@ from build123d import (
     extrude,
 )
 
-from bd_util._common import hole_depth
-from bd_util.fab import CLEARANCE
+from ._common import hole_depth
+from .fab import CLEARANCE
 
 
 class _SideEntryHole(BasePartObject):
@@ -54,10 +54,10 @@ class UsbCReceptacleHole(_SideEntryHole):
     The shell lower half has square corners, for the solder legs.
     """
 
-    _WIDTH = 8.94
-    _HEIGHT = 3.15
-    _LENGTH = 2.60 + 4.15 + 1.10 / 2  # from the front face, excluding solder tails
-    _RADIUS = 1.25
+    WIDTH = 8.94
+    HEIGHT = 3.15
+    LENGTH = 2.60 + 4.15 + 1.10 / 2  # from the front face, excluding solder tails
+    RADIUS = 1.25
 
     def __init__(
         self,
@@ -68,25 +68,25 @@ class UsbCReceptacleHole(_SideEntryHole):
     ):
         clearance = CLEARANCE.get(clearance)
         profile = Pos(0, -clearance) * RectangleRounded(
-            self._WIDTH + 2 * clearance,
-            self._HEIGHT + 2 * clearance,
-            self._RADIUS + clearance,
+            self.WIDTH + 2 * clearance,
+            self.HEIGHT + 2 * clearance,
+            self.RADIUS + clearance,
             align=(Align.CENTER, Align.MIN),
         )
         legs_profile = Pos(0, -clearance) * Rectangle(
-            self._WIDTH + 2 * clearance, self._HEIGHT / 2 + clearance, align=(Align.CENTER, Align.MIN)
+            self.WIDTH + 2 * clearance, self.HEIGHT / 2 + clearance, align=(Align.CENTER, Align.MIN)
         )
-        shell = extrude(Plane.XZ * (profile + legs_profile), self._LENGTH + clearance, dir=(0, 1, 0))
+        shell = extrude(Plane.XZ * (profile + legs_profile), self.LENGTH + clearance, dir=(0, 1, 0))
         super().__init__(profile, depth, rotation, mode, body=shell)
 
 
 class MolexKK254Hole(_SideEntryHole):
     """Mating crimp housing for a Molex KK 254 header (e.g. PC fan), pins parallel to and resting on the board."""
 
-    _PITCH = 2.54
-    _PIN_SIZE = 0.64  # square
-    _HOUSING_WIDTH = 6.35  # perpendicular to the pin row
-    _HOUSING_LENGTH_2PIN = 4.93  # along the pin row
+    PITCH = 2.54
+    PIN_SIZE = 0.64  # square
+    HOUSING_WIDTH = 6.35  # perpendicular to the pin row
+    HOUSING_LENGTH_2PIN = 4.93  # along the pin row
 
     def __init__(
         self,
@@ -98,10 +98,10 @@ class MolexKK254Hole(_SideEntryHole):
     ):
         if pins < 2:
             raise ValueError(f"pins {pins} must be at least 2")
-        housing_length = self._HOUSING_LENGTH_2PIN + (pins - 2) * self._PITCH
+        housing_length = self.HOUSING_LENGTH_2PIN + (pins - 2) * self.PITCH
         clearance = CLEARANCE.get(clearance)
-        profile = Pos(0, self._PIN_SIZE / 2) * Rectangle(
-            housing_length + 2 * clearance, self._HOUSING_WIDTH + 2 * clearance
+        profile = Pos(0, self.PIN_SIZE / 2) * Rectangle(
+            housing_length + 2 * clearance, self.HOUSING_WIDTH + 2 * clearance
         )
         super().__init__(profile, depth, rotation, mode)
 
@@ -112,10 +112,10 @@ class JstShSideEntryHole(_SideEntryHole):
     protrusions defines whether the cut includes protrusions on the side of the connectors.
     """
 
-    _PITCH = 1.00
-    _HOUSING_HEIGHT = 2.9
-    _HOUSING_LENGTH_2PIN = 4.00
-    _HOUSING_PROTRUSION_LENGTH = 2.0  # both sides
+    PITCH = 1.00
+    HOUSING_HEIGHT = 2.9
+    HOUSING_LENGTH_2PIN = 4.00
+    HOUSING_PROTRUSION_LENGTH = 2.0  # both sides
 
     def __init__(
         self,
@@ -128,13 +128,13 @@ class JstShSideEntryHole(_SideEntryHole):
     ):
         if pins < 2:
             raise ValueError(f"pins {pins} must be at least 2")
-        housing_length = self._HOUSING_LENGTH_2PIN + (pins - 2) * self._PITCH
+        housing_length = self.HOUSING_LENGTH_2PIN + (pins - 2) * self.PITCH
         if protrusions:
-            housing_length += self._HOUSING_PROTRUSION_LENGTH
+            housing_length += self.HOUSING_PROTRUSION_LENGTH
         clearance = CLEARANCE.get(clearance)
         profile = Pos(0, -clearance) * Rectangle(
             housing_length + 2 * clearance,
-            self._HOUSING_HEIGHT + 2 * clearance,
+            self.HOUSING_HEIGHT + 2 * clearance,
             align=(Align.CENTER, Align.MIN),
         )
         super().__init__(profile, depth, rotation, mode)
@@ -144,11 +144,11 @@ class Pj_036Ah(_SideEntryHole):
     """PJ-036AH barrel jack, sitting directly on the board: both the body over the board, and the hole through the wall
     for the barrel."""
 
-    _BODY_LENGTH = 14.5  # normal to the board edge
-    _BODY_WIDTH = 9.0  # along the board edge
-    _BODY_HEIGHT = 11.0
-    _BARREL_DIAMETER = 6.3
-    _BARREL_HEIGHT = 6.5  # centerline, from the board surface
+    BODY_LENGTH = 14.5  # normal to the board edge
+    BODY_WIDTH = 9.0  # along the board edge
+    BODY_HEIGHT = 11.0
+    BARREL_DIAMETER = 6.3
+    BARREL_HEIGHT = 6.5  # centerline, from the board surface
 
     def __init__(
         self,
@@ -159,12 +159,12 @@ class Pj_036Ah(_SideEntryHole):
     ):
         clearance = CLEARANCE.get(clearance)
         body = Pos(0, -clearance, -clearance) * Box(
-            self._BODY_WIDTH + 2 * clearance,
-            self._BODY_LENGTH + 2 * clearance,
-            self._BODY_HEIGHT + 2 * clearance,
+            self.BODY_WIDTH + 2 * clearance,
+            self.BODY_LENGTH + 2 * clearance,
+            self.BODY_HEIGHT + 2 * clearance,
             align=(Align.CENTER, Align.MIN, Align.MIN),
         )
-        barrel_profile = Pos(0, self._BARREL_HEIGHT) * Circle(self._BARREL_DIAMETER / 2 + clearance)
+        barrel_profile = Pos(0, self.BARREL_HEIGHT) * Circle(self.BARREL_DIAMETER / 2 + clearance)
         super().__init__(barrel_profile, depth, rotation, mode, body=body)
 
 
@@ -175,7 +175,7 @@ class PinHeaderHole(BasePartObject):
         height: from the board top surface, None is through the part
     """
 
-    _PITCH = 2.54
+    PITCH = 2.54
 
     def __init__(
         self,
@@ -190,5 +190,5 @@ class PinHeaderHole(BasePartObject):
             raise ValueError(f"pins {pins} and rows {rows} must be at least 1")
         self.hole_height = hole_depth(height)
         clearance = CLEARANCE.get(clearance)
-        profile = Rectangle(pins * self._PITCH + 2 * clearance, rows * self._PITCH + 2 * clearance)
+        profile = Rectangle(pins * self.PITCH + 2 * clearance, rows * self.PITCH + 2 * clearance)
         super().__init__(part=extrude(profile, self.hole_height), align=None, rotation=rotation, mode=mode)
