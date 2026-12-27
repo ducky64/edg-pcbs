@@ -38,11 +38,11 @@ class HandGesture {
   float min_distance = 0.10f;  // ranging for zero brightness
   float max_distance = 0.20f;  // ranging for full brightness
   float near_distance = 0.25f;  // for faster ranging, also upper limit to stay in dimming
-  uint32_t trigger_ms = 300;  // time the hand must stay within trigger_distance to start a gesture
-  uint32_t tap_window_ms = 700;  // after triggering, leaving within this is a tap, staying longer is dimming
+  uint32_t trigger_ms = 250;  // time the hand must stay within trigger_distance to start a gesture
+  uint32_t tap_window_ms = 750;  // after triggering, leaving within this is a tap, staying longer is dimming
   float slew_s = 2.0f;  // seconds to dim from full off to full on, or back
   uint32_t inhibit_ms = 1000;
-  uint32_t idle_interval_ms = 200;   // 5 Hz
+  uint32_t idle_interval_ms = 250;   // 4 Hz
   uint32_t active_interval_ms = 50;  // 20 Hz
 
   // Call when the knob is used, since the hand turning it is also seen by the sensor.

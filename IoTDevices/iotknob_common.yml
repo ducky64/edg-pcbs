@@ -201,7 +201,6 @@ sensor:
   - platform: vl53l0x
     id: dist
     internal: true
-    timing_budget: 50ms
     update_interval: never  # not ranging (laser off, except calibration at boot) unless the variant starts it
     long_range: false
     on_value:
