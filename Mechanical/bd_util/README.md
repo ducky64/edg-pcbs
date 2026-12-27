@@ -32,4 +32,5 @@ Unit testing follows these guidelines:
   - At minimum, this checks resulting geometry for validity
 - Assertions and validations are generally not tested
 - Test coupons for human verification: one per generator, generates an STL and enforces diffs (by geometry with tolerance)
+  - Screws: M3x8 
 - Component generators only run coupon tests
